@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Doko – your helper for ΟΑΣΑ</title>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#EEF5FF;--card:#fff;--ink:#14213D;--mute:#5B6785;--sun:#FFC93C;--teal:#12A594;--tealbg:#D9F5F0;--bad:#D8344A;--badbg:#FFE3E7;--line:#D5E0F2}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0E1630;--card:#18244A;--ink:#F2F6FF;--mute:#A3B0D4;--tealbg:#0F3B3A;--teal:#4FDCC9;--bad:#FF7A8B;--badbg:#4A1E2B;--line:#2B3A68}}
+:root[data-theme="dark"]{--bg:#0E1630;--card:#18244A;--ink:#F2F6FF;--mute:#A3B0D4;--tealbg:#0F3B3A;--teal:#4FDCC9;--bad:#FF7A8B;--badbg:#4A1E2B;--line:#2B3A68}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.4 'Baloo 2',ui-rounded,'Trebuchet MS',system-ui,sans-serif;min-height:100vh}
+main{max-width:480px;margin:0 auto;padding:12px 16px 90px}
+header{display:flex;align-items:center;gap:12px}
+header h1{margin:0;font-size:30px;font-weight:800;line-height:1}
+header p{margin:2px 0 0;color:var(--mute);font-size:14px}
+.mascot{width:84px;height:84px;flex:none;animation:bob 3s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-5px) rotate(-2deg)}}
+.tabs{display:flex;gap:6px;margin:14px 0;background:var(--card);padding:5px;border-radius:20px;border:2px solid var(--line)}
+.tabs button{flex:1;border:0;background:none;color:var(--mute);font:inherit;font-weight:700;padding:10px 4px;border-radius:15px;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--sun);color:#14213D}
+button:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.scene{position:relative;height:96px;border-radius:22px;overflow:hidden;background:linear-gradient(var(--tealbg),var(--card));border:2px solid var(--line);margin-bottom:14px}
+.scene .road{position:absolute;left:0;right:0;bottom:0;height:16px;background:var(--line)}
+.scene .veh{position:absolute;bottom:12px;left:-130px;width:120px;animation:drive 9s linear infinite}
+@keyframes drive{to{left:105%}}
+.scene.static .veh{animation:none;left:calc(50% - 60px)}
+.card{background:var(--card);border:2px solid var(--line);border-radius:22px;padding:14px;margin-bottom:12px}
+.row{display:flex;align-items:center;gap:12px}
+.badge{min-width:58px;text-align:center;font-weight:800;font-size:20px;padding:6px 8px;border-radius:14px;background:var(--ink);color:var(--bg)}
+.badge.m1{background:#2E9B3C;color:#fff}.badge.m2{background:#D8344A;color:#fff}.badge.m3{background:#2D6FD8;color:#fff}
+.grow{flex:1;min-width:0}
+.dest{font-weight:700}.where{font-size:13px;color:var(--mute)}
+.eta{text-align:right;font-weight:800;font-size:30px;line-height:1}
+.eta small{display:block;font-size:12px;color:var(--mute);font-weight:500}
+.eta.soon{color:var(--teal)}
+.bell{border:2px solid var(--line);background:none;color:var(--mute);width:44px;height:44px;border-radius:50%;font-size:20px;cursor:pointer}
+.bell[aria-pressed=true]{background:var(--sun);border-color:var(--sun);color:#14213D}
+.sub{font-size:13px;font-weight:700;color:var(--mute);margin:16px 4px 6px}
+.chip{display:inline-block;font-weight:700;font-size:13px;padding:3px 10px;border-radius:99px;background:var(--tealbg);color:var(--teal)}
+.chip.bad{background:var(--badbg);color:var(--bad)}
+.dev{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px dashed var(--line);font-size:14px}
+.btn{border:2px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-weight:700;padding:10px 14px;border-radius:16px;cursor:pointer;margin:4px 6px 0 0}
+#banner{position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 10px);max-width:456px;margin:0 auto;z-index:20;display:flex;gap:10px;align-items:center;padding:10px 14px;border-radius:22px;background:var(--sun);color:#14213D;font-weight:700;transform:translateY(-160%);transition:transform .35s cubic-bezier(.3,1.5,.5,1);box-shadow:0 6px 24px rgba(0,0,0,.25)}
+#banner.show{transform:none}
+#banner.bad{background:var(--bad);color:#fff}
+#banner svg{width:52px;height:52px;flex:none}
+#flash{position:fixed;inset:0;pointer-events:none;border:10px solid var(--sun);opacity:0;z-index:19;border-radius:0}
+#flash.go{animation:fl .9s 2}
+@keyframes fl{0%,100%{opacity:0}40%{opacity:.9}}
+.note{font-size:13px;color:var(--mute);margin:10px 4px}
+@media (prefers-reduced-motion:reduce){.mascot,.scene .veh{animation:none}.scene .veh{left:calc(50% - 60px)}#flash.go{animation:none;opacity:.8}}
+</style></head><body>
+<div id="flash"></div>
+<div id="banner" role="alert" aria-live="assertive"></div>
+<main>
+<header>
+  <div class="mascot" id="hero"></div>
+  <div><h1>Doko</h1><p id="hello">Hi! I’ll keep an eye on your ride.</p></div>
+</header>
+<div class="tabs" role="tablist">
+  <button role="tab" data-t="bus" aria-selected="true">🚌 Buses</button>
+  <button role="tab" data-t="metro" aria-selected="false">🚇 Metro</button>
+  <button role="tab" data-t="access" aria-selected="false">♿ Access</button>
+</div>
+<div id="view"></div>
+<div class="sub">Alerts</div>
+<div class="card">
+  <button class="btn" id="tv">📳 Test vibration</button>
+  <button class="btn" id="tn">🔔 Test alert</button>
+  <p class="note">Tap 🔔 on any ride to be warned with a flash, a banner and a vibration pattern: bus = two taps, metro = one long buzz, lift problem = three fast. iPhones don’t vibrate from web pages, so the flash and banner always show too.</p>
+</div>
+</main>
+
+<script>
+// ---------- Doko placeholder mascot (swap for real art later) ----------
+function doko(mood){
+  const mouth = mood==='oops' ? '<path d="M38 62q8-6 16 0" stroke="#14213D" stroke-width="3" fill="none" stroke-linecap="round"/>'
+    : mood==='alert' ? '<ellipse cx="46" cy="62" rx="6" ry="7" fill="#14213D"/>'
+    : '<path d="M36 58q10 12 20 0" stroke="#14213D" stroke-width="3.5" fill="#fff" stroke-linecap="round"/>';
+  const extra = mood==='alert' ? '<text x="70" y="22" font-size="22">🔔</text>' : mood==='oops' ? '<text x="64" y="26" font-size="20">🔧</text>' : '';
+  return `<svg viewBox="0 0 92 92" aria-hidden="true"><ellipse cx="14" cy="42" rx="12" ry="18" fill="#FFB02E"/><ellipse cx="78" cy="42" rx="12" ry="18" fill="#FFB02E"/>
+  <ellipse cx="46" cy="50" rx="33" ry="32" fill="#FFC93C"/><circle cx="35" cy="44" r="5" fill="#14213D"/><circle cx="57" cy="44" r="5" fill="#14213D"/>
+  <circle cx="36.5" cy="42.5" r="1.6" fill="#fff"/><circle cx="58.5" cy="42.5" r="1.6" fill="#fff"/><circle cx="26" cy="56" r="4" fill="#FF8FA3" opacity=".7"/><circle cx="66" cy="56" r="4" fill="#FF8FA3" opacity=".7"/>${mouth}${extra}</svg>`;
+}
+const vehicle = kind => `<svg class="veh" viewBox="0 0 120 56"><rect x="2" y="4" width="116" height="40" rx="${kind==='metro'?18:10}" fill="${kind==='metro'?'#2D6FD8':'#12A594'}"/>
+  <rect x="10" y="12" width="26" height="16" rx="4" fill="#EAF6FF"/><rect x="42" y="12" width="26" height="16" rx="4" fill="#EAF6FF"/>
+  <foreignObject x="76" y="6" width="38" height="34"><div xmlns="http://www.w3.org/1999/xhtml" style="width:38px;height:34px">${doko('happy')}</div></foreignObject>
+  <circle cx="26" cy="46" r="7" fill="#14213D"/><circle cx="94" cy="46" r="7" fill="#14213D"/></svg>`;
+const scene = kind => `<div class="scene ${kind==='access'?'static':''}"><div class="road"></div>${kind==='access'?`<div style="position:absolute;inset:0;display:grid;place-items:center">${'<div style="width:78px">'+doko('happy')+'</div>'}</div>`:vehicle(kind)}</div>`;
+
+// ---------- Data layer ----------
+// DEMO DATA. For live data, replace tick()/getArrivals() with a fetch to the open ΟΑΣΑ telematics API
+// (e.g. https://telematics.oasa.gr/api/?act=getStopArrivals&p1=<stopCode>) from a small proxy you control,
+// because this hosted page is not allowed to call other sites.
+const rides = [
+  {id:'b1',kind:'bus',line:'040',dest:'Piraeus',where:'Syntagma (stop Βουλή)',secs:95},
+  {id:'b2',kind:'bus',line:'550',dest:'Omonia',where:'Syntagma (stop Βουλή)',secs:260},
+  {id:'b3',kind:'bus',line:'X95',dest:'Airport',where:'Syntagma (stop Βουλή)',secs:610},
+  {id:'b4',kind:'bus',line:'224',dest:'Kolonaki',where:'Syntagma (stop Βουλή)',secs:840},
+  {id:'m1',kind:'metro',line:'M3',dest:'Airport',where:'Syntagma · platform 2',secs:150},
+  {id:'m2',kind:'metro',line:'M3',dest:'Nikaia',where:'Syntagma · platform 1',secs:330},
+  {id:'m3',kind:'metro',line:'M2',dest:'Anthoupoli',where:'Syntagma · platform 1',secs:210},
+  {id:'m4',kind:'metro',line:'M2',dest:'Elliniko',where:'Syntagma · platform 2',secs:480},
+];
+const stations = [
+  {id:'s1',name:'Syntagma',devs:[{n:'Elevator · street ↔ lobby',ok:true},{n:'Elevator · lobby ↔ M3',ok:true},{n:'Escalator · M2 platform',ok:true}]},
+  {id:'s2',name:'Monastiraki',devs:[{n:'Elevator · street ↔ lobby',ok:true},{n:'Elevator · lobby ↔ M1',ok:false}]},
+  {id:'s3',name:'Omonia',devs:[{n:'Elevator · Panepistimiou',ok:true},{n:'Escalator · M2 platform',ok:true}]},
+  {id:'s4',name:'Acropolis',devs:[{n:'Elevator · street ↔ platform',ok:true}]},
+  {id:'s5',name:'Piraeus',devs:[{n:'Elevator · street ↔ lobby',ok:true},{n:'Elevator · lobby ↔ M1',ok:true},{n:'Escalator · exit',ok:false}]},
+];
+const watch = new Set(), fired = new Set(); let tab='bus';
+
+// ---------- Alerts: banner + screen flash + vibration ----------
+const PAT = {bus:[120,100,120],metro:[500],access:[80,60,80,60,80],test:[200]};
+function alertUser(msg, kind, mood, bad){
+  const b = document.getElementById('banner');
+  b.className = (bad?'bad ':'')+'show';
+  b.innerHTML = doko(mood)+'<div>'+msg+'</div>';
+  const f = document.getElementById('flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
+  try{ navigator.vibrate && navigator.vibrate(PAT[kind]||PAT.test); }catch(e){}
+  try{ if(window.Notification && Notification.permission==='granted') new Notification('Doko',{body:msg.replace(/<[^>]+>/g,'')}); }catch(e){}
+  clearTimeout(alertUser.t); alertUser.t=setTimeout(()=>b.classList.remove('show'),5000);
+}
+const fmt = s => s<60 ? ['<1','min'] : [Math.round(s/60),'min'];
+
+// ---------- Views ----------
+function rideCard(r){
+  const [n,u]=fmt(r.secs), soon=r.secs<=120, on=watch.has(r.id);
+  return `<div class="card"><div class="row"><span class="badge ${r.kind==='metro'?r.line.toLowerCase():''}">${r.line}</span>
+  <div class="grow"><div class="dest">to ${r.dest}</div><div class="where">${r.where}</div></div>
+  <div class="eta ${soon?'soon':''}">${n}<small>${soon?'arriving':u}</small></div>
+  <button class="bell" data-w="${r.id}" aria-pressed="${on}" aria-label="Alert me for ${r.line} to ${r.dest}">${on?'🔔':'🔕'}</button></div></div>`;
+}
+function stationCard(s){
+  const allOk = s.devs.every(d=>d.ok), on=watch.has(s.id);
+  return `<div class="card"><div class="row"><div class="grow"><div class="dest">${s.name}</div>
+  <span class="chip ${allOk?'':'bad'}">${allOk?'✓ Step-free route works':'✕ Something is out'}</span></div>
+  <button class="bell" data-w="${s.id}" aria-pressed="${on}" aria-label="Alert me about ${s.name} lifts">${on?'🔔':'🔕'}</button></div>
+  ${s.devs.map(d=>`<div class="dev"><span>${d.n}</span><span class="chip ${d.ok?'':'bad'}">${d.ok?'✓ Working':'✕ Out of order'}</span></div>`).join('')}</div>`;
+}
+function render(){
+  const v = document.getElementById('view');
+  if(tab==='access'){
+    v.innerHTML = scene('access')+stations.map(stationCard).join('')+
+      '<button class="btn" id="brk">🔧 Demo: break a lift</button><button class="btn" id="fix">✨ Demo: fix all</button>';
+  } else {
+    const list = rides.filter(r=>r.kind===tab).sort((a,b)=>a.secs-b.secs);
+    v.innerHTML = scene(tab)+list.map(rideCard).join('')+
+      '<button class="btn" id="sim">⚡ Demo: bus/train in 5 s</button>';
+  }
+  document.getElementById('hero').innerHTML = doko('happy');
+}
+// light refresh each second (only numbers) to keep taps stable
+function refreshNumbers(){
+  document.querySelectorAll('[data-w]').forEach(()=>{});
+  if(tab!=='access') render();
+}
+
+// ---------- Events ----------
+document.addEventListener('click',e=>{
+  const t=e.target.closest('button'); if(!t) return;
+  if(t.dataset.t){ tab=t.dataset.t; document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b===t)); render(); return; }
+  if(t.dataset.w){
+    const id=t.dataset.w;
+    if(watch.has(id)){watch.delete(id);} else {watch.add(id); try{window.Notification&&Notification.permission==='default'&&Notification.requestPermission();}catch(_){}
+      document.getElementById('hello').textContent='Got it! I’ll nudge you. 🐾'; navigator.vibrate&&navigator.vibrate(40);}
+    render(); return;
+  }
+  if(t.id==='tv'){ try{navigator.vibrate?navigator.vibrate(PAT.bus):alertUser('This device can’t vibrate, but I’ll always flash!','test','oops');}catch(_){} }
+  if(t.id==='tn') alertUser('<b>Bus 040</b> to Piraeus is arriving!','bus','alert');
+  if(t.id==='sim'){ const r=rides.filter(x=>x.kind===tab).sort((a,b)=>b.secs-a.secs)[0]; r.secs=125; watch.add(r.id); fired.delete(r.id); render(); }
+  if(t.id==='brk'){ const ok=stations.flatMap(s=>s.devs.map(d=>[s,d])).filter(x=>x[1].ok&&x[1].n.startsWith('Elevator')); if(ok.length){const [s,d]=ok[Math.floor(Math.random()*ok.length)]; d.ok=false; if(watch.has(s.id)) alertUser(`Oops! <b>${s.name}</b>: ${d.n} is out of order.`,'access','oops',true);} render(); }
+  if(t.id==='fix'){ stations.forEach(s=>s.devs.forEach(d=>{d.ok=true})); alertUser('All lifts are working again! 🎉','access','happy'); render(); }
+});
+
+// ---------- Clock ----------
+setInterval(()=>{
+  rides.forEach(r=>{
+    r.secs--;
+    if(watch.has(r.id) && r.secs<=120 && !fired.has(r.id)){
+      fired.add(r.id);
+      alertUser(`<b>${r.kind==='bus'?'Bus':'Train'} ${r.line}</b> to ${r.dest} is arriving in 2 min!`, r.kind,'alert');
+    }
+    if(r.secs<=0){ r.secs=300+Math.floor(Math.random()*600); fired.delete(r.id); }
+  });
+  refreshNumbers();
+},1000);
+render();
+</script>
+</body></html>
