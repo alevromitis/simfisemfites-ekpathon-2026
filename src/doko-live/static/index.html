@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="el" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#14213D">
+<meta name="description" content="Doko: προσβάσιμες ζωντανές πληροφορίες για τα λεωφορεία του ΟΑΣΑ, με ειδοποιήσεις με εικόνα και δόνηση.">
+<title>Doko</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/css/doko.css">
+<script type="module" src="/js/app.js"></script>
+</head>
+<body>
+<a class="skip-link" id="skip" href="#main">Μετάβαση στο κύριο περιεχόμενο</a>
+
+<!-- Screen-edge flash for alerts: purely visual, the same alert is also in the banner and the live region. -->
+<div id="flash" aria-hidden="true"></div>
+
+<!-- Live regions exist from the start so screen readers register them before anything is announced. -->
+<div id="sr-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+<div id="sr-alert" class="sr-only" role="alert" aria-live="assertive" aria-atomic="true"></div>
+
+<!-- Alert banner. Not a live region itself (sr-alert announces it); it stays until dismissed. -->
+<section id="banner" hidden aria-labelledby="banner-label">
+  <h2 id="banner-label" class="sr-only">Ειδοποίηση</h2>
+  <span id="banner-face" class="mascot mascot-banner" aria-hidden="true"></span>
+  <p id="banner-text"></p>
+  <button type="button" id="banner-ok" class="btn btn-banner">Εντάξει</button>
+</section>
+
+<div class="site-chrome">
+  <header class="site-header" id="site-header"></header>
+  <nav class="site-nav" id="site-nav" aria-label="Κύριο μενού"></nav>
+</div>
+<p id="demo-notice" class="demo-notice" hidden></p>
+
+<div class="layout">
+  <aside id="tray" class="tray" aria-labelledby="tray-h" hidden></aside>
+  <main id="main" tabindex="-1">
+    <noscript><p class="notice">Το Doko χρειάζεται JavaScript. / Doko needs JavaScript.</p></noscript>
+  </main>
+</div>
+
+<footer class="site-footer" id="site-footer"></footer>
+</body>
+</html>

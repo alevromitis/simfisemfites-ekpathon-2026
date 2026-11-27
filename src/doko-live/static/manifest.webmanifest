@@ -1,0 +1,11 @@
+{
+  "name": "Doko",
+  "short_name": "Doko",
+  "description": "Accessible live information for Athens buses, with visual and vibration alerts.",
+  "lang": "el",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#EEF5FF",
+  "theme_color": "#14213D",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

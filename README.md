@@ -3,7 +3,15 @@
 Team **simfisemfites**'s entry for ΕΚΠΑthon 2026 (27–29 Nov 2026, Τμήμα Πληροφορικής & Τηλεπικοινωνιών ΕΚΠΑ).
 The theme is *Innovation in Digital Accessibility Technologies for People with Disabilities (ΑμεΑ)*.
 
-> **Status:** the idea is still being decided. See [docs/idea.md](docs/idea.md).
+## Doko demo
+
+Doko gives Athens transit riders visual and vibration alerts for bus arrivals and when to get off. The demo uses sample data, so it runs without a live transit feed.
+
+```bash
+python3 src/doko-live/server.py --demo
+```
+
+Open [Doko on localhost](http://localhost:8787/) after starting the server. See the [demo guide](src/doko-live/README.md) and [accessibility and transport standards](src/doko-live/STANDARDS.md).
 
 ## Team
 

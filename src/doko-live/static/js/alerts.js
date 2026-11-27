@@ -1,0 +1,277 @@
+// Doko's alerts. Every alert goes out on several channels at once, never sound:
+//   1. a banner that stays until dismissed (or for a chosen time), with the mascot
+//   2. a screen-edge flash (off / soft / strong; never more than 3 flashes a second, WCAG 2.3.1)
+//   3. a vibration pattern that is different for each kind of alert (bus, get off, lift …)
+//   4. a system notification when the page is in the background (if the user allowed it)
+//   5. a screen-reader announcement, and an entry in the alert history (for anyone who missed it)
+import { state, save, addLog, emit } from './store.js';
+import { t, lang } from './i18n.js';
+import { getArrivals, getLifts, getNews, getLines } from './api.js';
+import { dokoSvg } from './mascot.js';
+import { announceNow, announce, etaText } from './ui.js';
+import { uid, linesInText, stripAccents } from './util.js';
+
+export const PATTERNS = {
+  bus: [150, 120, 150],                          // two short
+  prepare: [350, 200, 350],                      // two medium
+  getoff: [700, 250, 700, 250, 700],             // three long
+  lift: [90, 70, 90, 70, 90, 70, 90, 70, 90],    // five very short
+  news: [350],                                   // one medium
+  problem: [1000],                               // one long
+  test: [150, 120, 150],
+};
+export const canVibrate = () => typeof navigator.vibrate === 'function';
+export function vibrate(kind, force = false) {
+  if ((!state.settings.vibrate && !force) || !canVibrate()) return false;
+  try { return navigator.vibrate(PATTERNS[kind] || PATTERNS.test); } catch { return false; }
+}
+
+// ------------------------------------------------------------ page title cue
+let baseTitle = document.title;
+let titleAlert = false;
+export function setBaseTitle(title) { baseTitle = title; document.title = (titleAlert ? '🔔 ' : '') + baseTitle; }
+function setTitleAlert(on) { titleAlert = on; document.title = (on ? '🔔 ' : '') + baseTitle; }
+
+// ------------------------------------------------------------ banner + flash
+let hideTimer;
+let focusBeforeBanner;
+let lastFlash = -Infinity;
+function reducedMotion() { return document.documentElement.dataset.motion === 'reduce'; }
+
+function keepFocusVisible(banner, target) {
+  if (banner.hidden || !(target instanceof HTMLElement) || target === document.body || banner.contains(target)) return;
+  const panel = banner.getBoundingClientRect();
+  const focused = target.getBoundingClientRect();
+  if (focused.bottom > panel.top - 8 && focused.top < panel.bottom &&
+      focused.right > panel.left && focused.left < panel.right) {
+    target.scrollIntoView({ block: 'center', behavior: 'instant' });
+  }
+}
+
+function updateBannerSpace(banner) {
+  const space = banner.hidden ? 0 : window.innerHeight - banner.getBoundingClientRect().top;
+  document.documentElement.style.setProperty('--banner-space', space + 'px');
+  keepFocusVisible(banner, document.activeElement);
+}
+
+function flash(bad) {
+  const f = document.getElementById('flash');
+  const mode = state.settings.flash;
+  if (!f || mode === 'off') return;
+  // Keep closely spaced arrivals from restarting an active pulse sequence.
+  const now = performance.now();
+  if (now - lastFlash < 1600) return;
+  lastFlash = now;
+  f.className = '';
+  void f.offsetWidth; // restart the animation
+  f.className = (mode === 'strong' && !reducedMotion() ? 'flash-strong' : 'flash-soft') + (bad ? ' is-bad' : '');
+}
+
+async function notifySystem(text, kind) {
+  if (!('Notification' in window) || Notification.permission !== 'granted' || !document.hidden) return;
+  const opts = { body: text, tag: 'doko-' + kind, silent: true, icon: '/icon.svg', lang: lang() };
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    if (reg) return void reg.showNotification('Doko', opts);
+    new Notification('Doko', opts);
+  } catch { /* some browsers only allow notifications from a service worker */ }
+}
+
+export function alertUser({ text, kind = 'bus', mood = 'alert', bad = false, quiet = false }) {
+  const banner = document.getElementById('banner');
+  document.getElementById('banner-face').innerHTML = dokoSvg(mood);
+  document.getElementById('banner-text').textContent = text;
+  banner.classList.toggle('is-bad', bad);
+  banner.hidden = false;
+  updateBannerSpace(banner);
+  if (!quiet) flash(bad);
+  vibrate(kind);
+  notifySystem(text, kind);
+  announceNow(text);
+  addLog(kind, text);
+  setTitleAlert(true);
+  clearTimeout(hideTimer);
+  const secs = +state.settings.bannerSeconds;
+  if (secs > 0) hideTimer = setTimeout(dismissAlert, secs * 1000);
+}
+
+export function dismissAlert() {
+  const banner = document.getElementById('banner');
+  const hadFocus = banner.contains(document.activeElement);
+  banner.hidden = true;
+  updateBannerSpace(banner);
+  document.getElementById('sr-alert').textContent = '';
+  setTitleAlert(false);
+  if (hadFocus) {
+    const target = focusBeforeBanner?.isConnected ? focusBeforeBanner : document.getElementById('main');
+    target?.focus();
+  }
+  focusBeforeBanner = null;
+}
+
+export function initBanner() {
+  const banner = document.getElementById('banner');
+  new ResizeObserver(() => updateBannerSpace(banner)).observe(banner);
+  document.getElementById('banner-ok').addEventListener('click', dismissAlert);
+  document.addEventListener('focusin', e => {
+    if (banner.contains(e.target) && e.relatedTarget instanceof HTMLElement && !banner.contains(e.relatedTarget)) {
+      focusBeforeBanner = e.relatedTarget;
+    }
+    keepFocusVisible(banner, e.target);
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !e.defaultPrevented && !banner.hidden) dismissAlert();
+  });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && document.getElementById('banner').hidden) setTitleAlert(false); });
+}
+
+// ------------------------------------------------------------ notifications permission
+export async function registerWorker() {
+  if (!('serviceWorker' in navigator) || !window.isSecureContext) return;
+  try { await navigator.serviceWorker.register('/sw.js'); } catch { /* optional */ }
+}
+export async function requestNotifications() {
+  if (!('Notification' in window)) return 'unsupported';
+  try { return await Notification.requestPermission(); } catch { return Notification.permission; }
+}
+
+// ------------------------------------------------------------ watches
+// arrival watch: {id, kind:'arrival', stop, stopName, lineId, lineCode, routes:[routeCode], to, threshold, fired:[veh], last}
+// lift watch:    {id, kind:'lift', station, status}
+export const arrivalWatches = () => state.watches.filter(w => w.kind === 'arrival');
+export const findArrivalWatch = (stop, lineId) => state.watches.find(w => w.kind === 'arrival' && w.stop === String(stop) && w.lineId === lineId);
+export function addArrivalWatch({ stop, stopName, lineId, lineCode, routes, to, threshold }) {
+  const w = { id: uid(), kind: 'arrival', stop: String(stop), stopName, lineId, lineCode, routes: routes.map(String), to,
+    threshold: +threshold || state.settings.threshold, fired: [], last: null, created: Date.now() };
+  state.watches.push(w);
+  save('watches');
+  requestTick();
+  return w;
+}
+export function removeWatch(id) {
+  state.watches = state.watches.filter(w => w.id !== id);
+  save('watches');
+}
+const normStation = s => stripAccents(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+export const findLiftWatch = station => state.watches.find(w => w.kind === 'lift' && normStation(w.station) === normStation(station));
+export function addLiftWatch(station, status) {
+  state.watches.push({ id: uid(), kind: 'lift', station, status, created: Date.now() });
+  save('watches');
+}
+
+// ------------------------------------------------------------ the engine
+let timer = null, running = false, failures = 0, problemShown = false, lastLift = 0, lastNews = 0;
+let tickQueued = false;
+
+function requestTick() {
+  if (tickQueued) return;
+  tickQueued = true;
+  setTimeout(() => { tickQueued = false; tick(); }, 300);
+}
+
+async function checkArrivals() {
+  const watches = arrivalWatches();
+  if (!watches.length) { failures = 0; return; }
+  let anyOk = false, anyFail = false;
+  for (const stop of new Set(watches.map(w => w.stop))) {
+    try {
+      const r = await getArrivals(stop);
+      anyOk = true;
+      for (const w of arrivalWatches().filter(x => x.stop === stop)) {
+        const mine = r.data.filter(a => w.routes.includes(a.route));
+        w.last = { min: mine.length ? mine[0].min : null, at: r.fetchedAt, stale: r.stale, err: false };
+        if (r.stale) continue;
+        const hit = mine.find(a => a.min <= w.threshold && !w.fired.includes(a.veh));
+        if (hit) {
+          w.fired.push(hit.veh);
+          alertUser({ kind: 'bus', mood: 'alert',
+            text: t('alertBus', { line: w.lineId, to: w.to, stop: w.stopName, eta: etaText(hit.min) }) });
+          removeWatch(w.id); // one alert per request: the rider re-arms it if they want the next bus
+        } else if (state.settings.srAnnounce && mine.length && w.lastAnnounced !== mine[0].min && mine[0].min <= w.threshold + 3) {
+          w.lastAnnounced = mine[0].min;
+          announce(`${w.lineId}: ${etaText(mine[0].min)}`);
+        }
+      }
+    } catch (e) {
+      anyFail = true;
+      for (const w of watches.filter(x => x.stop === stop)) w.last = { ...(w.last || {}), err: true };
+    }
+  }
+  if (anyFail && !anyOk) failures++; else if (anyOk) failures = 0;
+  if (failures >= 3 && !problemShown) {
+    problemShown = true;
+    alertUser({ kind: 'problem', mood: 'oops', bad: true, text: t('alertProblem') });
+  } else if (failures === 0 && problemShown) {
+    problemShown = false;
+    alertUser({ kind: 'news', mood: 'happy', quiet: true, text: t('alertRecovered') });
+  }
+  save();
+}
+
+const liftStatusText = s => t({ ok: 'stOk', warning: 'stWarning', error: 'stError' }[s] || 'stUnknown');
+async function checkLifts(force) {
+  const watches = state.watches.filter(w => w.kind === 'lift');
+  if (!watches.length || (!force && Date.now() - lastLift < 170e3)) return;
+  lastLift = Date.now();
+  try {
+    const r = await getLifts(true);
+    const stations = r.data.lines.flatMap(l => l.stations);
+    for (const w of watches) {
+      const st = stations.find(s => normStation(s.name) === normStation(w.station));
+      if (!st || st.status === w.status) continue;
+      const worse = ['ok', 'unknown', 'warning', 'error'].indexOf(st.status) > ['ok', 'unknown', 'warning', 'error'].indexOf(w.status);
+      w.status = st.status;
+      alertUser({ kind: 'lift', mood: worse ? 'oops' : 'happy', bad: worse,
+        text: t('liftChanged', { station: w.station, status: liftStatusText(st.status) }) });
+    }
+    save();
+  } catch { /* try again next round */ }
+}
+
+async function checkNews(force) {
+  if (!state.settings.newsAlerts || (!force && Date.now() - lastNews < 9.5 * 60e3)) return;
+  lastNews = Date.now();
+  try {
+    const [news, lines] = await Promise.all([getNews(lang()), getLines()]);
+    const byNorm = linesIndex(lines);
+    const first = state.seenNews.length === 0;
+    const mine = new Set(state.favLines.map(l => l.id));
+    for (const a of news.data) {
+      if (state.seenNews.includes(a.id)) continue;
+      state.seenNews.push(a.id);
+      if (first) continue; // first run: remember what exists, alert only about new ones
+      const hit = linesInText(a.title + ' ' + (a.blocks[0]?.text || ''), byNorm).find(id => mine.has(id));
+      if (hit) alertUser({ kind: 'news', mood: 'alert', text: t('newsAlert', { line: hit, title: a.title }) });
+    }
+    save();
+  } catch { /* try later */ }
+}
+
+let indexCache = null;
+export function linesIndex(lines) {
+  if (indexCache?.src === lines) return indexCache.map;
+  const map = new Map(lines.groups.map(g => [g.norm, g]));
+  indexCache = { src: lines, map };
+  return map;
+}
+
+async function tick() {
+  if (running) return;
+  running = true;
+  try {
+    await checkArrivals();
+    await checkLifts();
+    await checkNews();
+  } finally {
+    running = false;
+    emit('tray');
+  }
+}
+
+export function startEngine() {
+  clearInterval(timer);
+  const every = Math.max(10, +state.settings.refresh || 20) * 1000;
+  timer = setInterval(tick, every);
+  requestTick();
+}
+export function checkNow() { lastLift = 0; requestTick(); }
