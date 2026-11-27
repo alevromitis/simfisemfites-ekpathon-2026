@@ -39,7 +39,7 @@ export async function createMap(host, { label }) {
   // A pending Leaflet zoom transition can access its panes after map.remove().
   const map = L.map(box, { zoomControl: false, zoomAnimation: false, attributionControl: false, keyboard: true, scrollWheelZoom: false,
     zoomSnap: 0.5, center: [37.98, 23.73], zoom: 12 });
-  if (!demoData) L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, minZoom: 9 }).addTo(map);
+  if (!demoData) L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, minZoom: 9, referrerPolicy: 'strict-origin-when-cross-origin' }).addTo(map);
   map.getPane('mapPane').setAttribute('aria-hidden', 'true');
 
   const ink = cssVar('--ink') || '#14213D', card = cssVar('--card') || '#fff', accent = cssVar('--route') || '#0B5FFF', sun = '#FFC93C';
