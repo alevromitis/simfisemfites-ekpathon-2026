@@ -83,9 +83,17 @@ Note: **no mentor idea covers sub-theme 7 (Medication).** Many teams will pick f
 
 ## Sponsors and organizers
 
-- **Organizers:** DIT Coding Club (students), with the ΕΚΠΑ Accessibility Unit (ΜοΠρο) and the ΕΚΠΑ Αρχιμήδης unit.
-- **Award sponsor: Snappi.** Greece's first ECB-licensed digital-only bank, launched in 2025 (Piraeus Bank and Natech joint venture). Its App Store listing declares no accessibility features yet.
-- **Accessibility sponsor: Evenly** (by Skymakers). Live captions, live translation and remote Greek Sign Language interpretation for service points. It has run at Athens airport since 2014 and provides this event's live captions. **Any "captions at a service counter" idea competes directly with the sponsor.**
+- **Organizers:** DIT Coding Club (students), with the ΕΚΠΑ Accessibility Unit (ΜοΠρο) and ΕΚΠΑ's technology-transfer and innovation unit «Αρχιμήδης».
+- **Award sponsors: Nova and Snappi.** The website shows only the Snappi logo. Nova is named in the Coding Club's Discord announcement of 11/11.
+  - **Nova** is a Greek telecom operator, relevant to idea #4 (phone calls for deaf users).
+  - **Snappi** is Greece's first ECB-licensed digital-only bank, launched in 2025 (Piraeus Bank and Natech joint venture). Its App Store listing declares no accessibility features yet.
+- **Accessibility sponsor: Evenly** (by Skymakers). It provides this event's live captions. Its October 2025 sales deck (for ΣΕΤΕ) shows two products:
+  - **Connect:** live captions, translation and remote Greek Sign Language interpretation, on site, by QR code or for call centres. At Athens airport since 2014.
+  - **Dialog:** websites and documents you can *talk to*. Letters carry a QR code and the customer asks questions about them in natural language, explicitly "for the visually impaired and foreigners".
+  - Clients named in the deck: the largest power provider in Greece (52% retail share), the tax and customs authority, and the largest network of diagnostic centres. Its partners include the Hellenic Federation of the Deaf.
+  - **So service-counter captions (#5) and "what does this letter say?" (#2) both compete with the sponsor.**
+
+**Who can take part:** anyone over 18 from any department or field (informatics, health, humanities and social sciences, business), per the Coding Club announcement. A health or business person on the team would also help the collaboration score.
 
 ## Deliverables: website vs email
 
@@ -122,6 +130,19 @@ Practical notes:
 - **Registration:** Sat 10:00, Sun 09:00. Bring a student pass or ID.
 - **Wi-Fi:** eduroam plus guest codes. Help: [noc.uoa.gr Wi-Fi guide](https://www.noc.uoa.gr/ypiresies/syndesi_sto_diktyo/asyrmati_syndesi_wi_fi). Don't let the demo depend on venue Wi-Fi; use a phone hotspot or a recorded fallback.
 - **Live captions (Evenly):** a QR code on site gives live Greek and English captions. You can ask for captions during mentoring too.
-- **Discord:** https://discord.gg/8RgdNCm3. Final-submission details were to be announced there.
+- **Discord:** https://discord.gg/8RgdNCm3. Final-submission details were to be announced there. See the Discord section below.
 - **Protecting the idea:** the ideas belong to the teams. Optional paid timestamping: [ΟΠΙ](https://opi.gr/xronosimansi/) or [timestamp.gr](https://www.timestamp.gr/). Our public git history already gives a free, rough timestamp.
 - **Existing tools:** [ATHENA](https://athena.uoa.gr/) lists free desktop assistive software. [mATHENA](https://mobileathena.uoa.gr/) lists **644** free mobile assistive apps in 49 categories, run by the ΕΚΠΑ Speech and Accessibility Lab. Check every idea against them; see [research.md](research.md).
+
+## Discord (checked Fri 27/11, 20:00)
+
+The ΕΚΠΑthon server has 9 text channels, and almost nothing beyond what the emails already say.
+- **#resources:** the same pitch template (pinned) and the mentors' ideas sheet.
+  - At 18:52 a participant asked for the **workshop slides**, because some QR codes on them weren't readable. No reply or upload yet.
+  - The **mentor-booking Excel** isn't posted either.
+  - **Watch this channel** for both.
+- **#announcements and #announcments:** both empty so far. Expect the final-submission details there.
+- **#rules:** abusive content or harassment, on or off the server, gets the user *and their team* disqualified.
+- **#γενικά, #απορίες (questions), #off-topic, #απολεσθέντα-αντικείμενα (lost and found):** empty or chit-chat only.
+
+The DIT Coding Club server's #announcements has the 11/11 launch post. It's the source of the Nova sponsor, the open-to-all-fields rule and the full name of «Αρχιμήδης».

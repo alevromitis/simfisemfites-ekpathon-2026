@@ -15,7 +15,7 @@ The scores are rough team estimates, not the judges' scores. They were updated o
 | # | Idea | For | Daily usefulness | Originality in Greece | Buildable in 2 days | Commercial |
 |---|---|---|---|---|---|---|
 | 1 | Medicine and product reader | Blind | Very high | **High** (no Greek app; Spain has one) | **High** (DataMatrix gives exact data) | Strong (EU Art. 56a duty) |
-| 2 | Paperwork assistant ("what does this letter say?") | Blind | High | Medium | High | Medium-strong (Accessibility Act, banks) |
+| 2 | Paperwork assistant ("what does this letter say?") | Blind | High | **Low-medium** (the sponsor Evenly's "Dialog" does it) | High | Contested (Evenly already sells to ΔΕΗ and ΑΑΔΕ) |
 | 3 | Athens bus companion | Blind | Very high | Medium | Medium (unofficial API) | Weak |
 | 4 | Phone calls with live captions | Deaf | Very high | **Medium** (a national relay service exists) | Medium-low | Strong (telecom rules) |
 | 5 | Service-counter communication kit | Deaf | High | **Low** (it's the sponsor Evenly's product) | High | Taken by Evenly |
@@ -27,7 +27,7 @@ The scores are rough team estimates, not the judges' scores. They were updated o
 - **Spain proves the need** (a national app from the pharmacists' council and ONCE). We found nothing similar in Greece.
 - **The EU and ΕΟΦ are moving to electronic leaflets.** ΕΟΦ's 2026 pilot covers hospital-only medicines and doesn't mention accessibility, which leaves the gap open.
 
-If the team prefers deaf users, **avoid #5**: it competes with the accessibility sponsor, Evenly, and one mentor works there. #4 only works with a sharp niche next to the state relay service, for example 24/7 AI captions outside its hours.
+**Avoid #5 and #2:** both are products the accessibility sponsor, Evenly, already sells ("Connect" and "Dialog" in its own deck), and one mentor works there. If the team prefers deaf users, #4 only works with a sharp niche next to the state relay service, for example 24/7 AI captions outside its hours. Nova, a telecom operator and award sponsor, would be the natural buyer.
 
 ### 1. Medicine and product reader (blind)
 - **What it does:** point the phone at a medicine box. It reads the name, strength and **expiry date** (which isn't printed in Braille) and summarises the leaflet in plain Greek: how to take it, warnings. It can add a reminder. With barcodes it also covers groceries: product, allergens, expiry.
@@ -40,7 +40,8 @@ If the team prefers deaf users, **avoid #5**: it competes with the accessibility
   - **New deterministic feature:** use the batch number to check **ΕΟΦ's batch-recall list** and warn "this batch has been recalled". No competitor we found does this for blind users.
   - **Fallback:** OTC medicines have no DataMatrix, so use the EAN-13 barcode plus OCR of the box.
   - **Competitors:** Spain's *Medicamento Accesible Plus* (pharmacists' council, ONCE and Vodafone Foundation) and Germany's *PatientenInfo-Service* (funded by drug companies). We found nothing in Greek or on mATHENA. Name both in the pitch: they prove the need, and we bring it to Greece with expiry and recall alerts.
-  - **Verify tonight:** scan any medicine box at home with a DataMatrix reader and check that the `(01)` code matches the ministry table's BARCODE. This is the one assumption the whole build rests on.
+  - **Price list verified (27/11):** 8,917 packs, and every Barcode is "280" + the ΕΟΦ code + a GS1 check digit. Names need an abbreviation expander for speech, e.g. `F.C.TAB` → επικαλυμμένα δισκία. OTC medicines are on a separate list. Details in [research.md](research.md#data-sources-candidate-1).
+  - **Still verify tonight:** scan any prescription box at home with a DataMatrix reader and check that `(01)` equals "0" + the table's Barcode. It's very likely, but this is the one assumption the build rests on.
   - **Draft MVP:** (1) scan a DataMatrix and speak the name, strength, expiry and "expired / not expired"; (2) a recall check against a hard-coded copy of ΕΟΦ's recall list; (3) photograph the leaflet and hear a plain-Greek summary of dose and warnings, marked as AI; (4) a "my medicines" list that tells similar boxes apart. Fully usable with TalkBack and VoiceOver, with big buttons and vibration feedback.
 
 ### 2. Paperwork assistant: "what does this letter say?" (blind)
@@ -50,6 +51,7 @@ If the team prefers deaf users, **avoid #5**: it competes with the accessibility
 - **Who pays:** utilities, banks and phone companies wanting "accessible bills" under their own brand, since the EU Accessibility Act covers banking and similar services. A cheap subscription for individual users is a second option.
 - **Risk:** generic AI readers can partly do this, so the Greek bureaucracy knowledge has to be visibly better.
 - **Research update (27/11):** the award sponsor **Snappi** is a Greek digital bank, and its App Store listing declares no accessibility features. Banking has fallen under the Accessibility Act (Greek law 4994/2022) since 28/6/2025. A "bank letters and statements, explained by voice" angle may resonate with the sponsor, but it's still the most generic of the blind ideas.
+- **Research update 2 (27/11 evening): not recommended.** The accessibility sponsor's deck shows **Evenly Dialog**: letters with a link or QR code that visually impaired customers "talk to" in natural language. Its named clients are Greece's largest power provider and the tax authority, the exact buyers and the ΔΕΗ-bill demo above.
 
 ### 3. Athens bus companion (blind)
 - **What it does:** a voice-first app. It knows which stop you're at, says "the 608 arrives in 2 minutes", vibrates when your bus is close, and announces your stop on board.
@@ -64,7 +66,7 @@ If the team prefers deaf users, **avoid #5**: it competes with the accessibility
 - **Demo:** call a teammate's phone live from the stage.
 - **Who pays:** phone companies, since EU telecom rules require equivalent access for users with disabilities. Pricing per minute or a license.
 - **Risk:** live latency and the telephony setup. Prepare a recorded fallback.
-- **Research update (27/11):** the National Institute of the Deaf already runs a relay service via gov.gr: remote Greek Sign Language and lip-reading interpretation, reportedly 09:00–15:00, with more than 10,000 users. The 1555 helpline also takes video calls in Greek Sign Language. To be original, this has to complement them, for example with automatic captions 24/7 and for hard-of-hearing users who don't sign.
+- **Research update (27/11):** the National Institute of the Deaf already runs a relay service via gov.gr: remote Greek Sign Language and lip-reading interpretation, reportedly 09:00–15:00, with more than 10,000 users. The 1555 helpline also takes video calls in Greek Sign Language. To be original, this has to complement them, for example with automatic captions 24/7 and for hard-of-hearing users who don't sign. **Nova**, a telecom operator, is an award sponsor (per the Coding Club's Discord announcement) and the natural buyer.
 
 ### 5. Service-counter communication kit (deaf)
 - **What it does:** a tablet or second screen at a pharmacy, citizens' service centre (ΚΕΠ), hospital reception or bank. The clerk speaks and the deaf person reads live captions. The deaf person types or taps ready-made phrases, which are shown and spoken to the clerk. It can include a button to book a Greek Sign Language interpreter.
