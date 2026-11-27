@@ -128,36 +128,64 @@ function alertUser(msg, kind, mood, bad){
 const fmt = s => s<60 ? ['<1','min'] : [Math.round(s/60),'min'];
 
 // ---------- Views ----------
-function rideCard(r){
-  const [n,u]=fmt(r.secs), soon=r.secs<=120, on=watch.has(r.id);
-  return `<div class="card"><div class="row"><span class="badge ${r.kind==='metro'?r.line.toLowerCase():''}">${r.line}</span>
-  <div class="grow"><div class="dest">to ${r.dest}</div><div class="where">${r.where}</div></div>
-  <div class="eta ${soon?'soon':''}">${n}<small>${soon?'arriving':u}</small></div>
-  <button class="bell" data-w="${r.id}" aria-pressed="${on}" aria-label="Alert me for ${r.line} to ${r.dest}">${on?'🔔':'🔕'}</button></div></div>`;
+// render() builds a tab from scratch, only on start and on tab switch.
+// update() runs every second and after every data change. It keeps the existing cards and writes
+// only what changed, so keyboard focus, a tap in progress and the scene animation all survive the clock.
+const make = html => { const t=document.createElement('template'); t.innerHTML=html.trim(); return t.content.firstElementChild; };
+const put  = (node,key,val) => { if(node[key]!==val) node[key]=val; };
+const attr = (node,name,val) => { val=String(val); if(node.getAttribute(name)!==val) node.setAttribute(name,val); };
+function chip(c, ok, yes, no){ c.classList.toggle('bad',!ok); put(c,'textContent',ok?yes:no); }
+function bell(b, id, label){ const on=watch.has(id); attr(b,'data-w',id); attr(b,'aria-pressed',on); attr(b,'aria-label',label); put(b,'textContent',on?'🔔':'🔕'); }
+
+const RIDE_CARD = `<div class="card"><div class="row"><span class="badge"></span>
+  <div class="grow"><div class="dest"></div><div class="where"></div></div>
+  <div class="eta"><span></span><small></small></div><button class="bell"></button></div></div>`;
+function fillRide(c, r){
+  const q=sel=>c.querySelector(sel), [n,u]=fmt(r.secs), soon=r.secs<=120;
+  put(q('.badge'),'className', r.kind==='metro' ? 'badge '+r.line.toLowerCase() : 'badge');
+  put(q('.badge'),'textContent', r.line);
+  put(q('.dest'),'textContent', 'to '+r.dest);
+  put(q('.where'),'textContent', r.where);
+  q('.eta').classList.toggle('soon', soon);
+  put(q('.eta span'),'textContent', String(n));
+  put(q('.eta small'),'textContent', soon?'arriving':u);
+  bell(q('.bell'), r.id, `Alert me for ${r.line} to ${r.dest}`);
 }
-function stationCard(s){
-  const allOk = s.devs.every(d=>d.ok), on=watch.has(s.id);
-  return `<div class="card"><div class="row"><div class="grow"><div class="dest">${s.name}</div>
-  <span class="chip ${allOk?'':'bad'}">${allOk?'✓ Step-free route works':'✕ Something is out'}</span></div>
-  <button class="bell" data-w="${s.id}" aria-pressed="${on}" aria-label="Alert me about ${s.name} lifts">${on?'🔔':'🔕'}</button></div>
-  ${s.devs.map(d=>`<div class="dev"><span>${d.n}</span><span class="chip ${d.ok?'':'bad'}">${d.ok?'✓ Working':'✕ Out of order'}</span></div>`).join('')}</div>`;
+const STATION_CARD = `<div class="card"><div class="row"><div class="grow"><div class="dest"></div><span class="chip"></span></div>
+  <button class="bell"></button></div><div class="devs"></div></div>`;
+const DEV_ROW = `<div class="dev"><span></span><span class="chip"></span></div>`;
+function fillStation(c, st){
+  const q=sel=>c.querySelector(sel), devs=q('.devs');
+  put(q('.dest'),'textContent', st.name);
+  chip(q('.row .chip'), st.devs.every(d=>d.ok), '✓ Step-free route works', '✕ Something is out');
+  bell(q('.bell'), st.id, `Alert me about ${st.name} lifts`);
+  while(devs.children.length < st.devs.length) devs.append(make(DEV_ROW));
+  while(devs.children.length > st.devs.length) devs.lastElementChild.remove();
+  st.devs.forEach((d,i)=>{ const row=devs.children[i]; put(row.firstElementChild,'textContent',d.n); chip(row.lastElementChild,d.ok,'✓ Working','✕ Out of order'); });
+}
+// One card per item, in order: reuse cards by id, add new ones, drop ones that went away.
+function syncList(list, items, html, fill){
+  const old = new Map([...list.children].map(c=>[c.dataset.id,c])), focused = document.activeElement;
+  items.forEach((it,i)=>{
+    let c = old.get(it.id);
+    if(c) old.delete(it.id); else { c=make(html); c.dataset.id=it.id; }
+    fill(c,it);
+    if(list.children[i]!==c) list.insertBefore(c, list.children[i]||null);
+  });
+  old.forEach(c=>c.remove());
+  // moving a card (when the order changes) blurs a focused bell inside it, so give focus back
+  if(focused && focused!==document.activeElement && list.contains(focused)) focused.focus({preventScroll:true});
 }
 function render(){
-  const v = document.getElementById('view');
-  if(tab==='access'){
-    v.innerHTML = scene('access')+stations.map(stationCard).join('')+
-      '<button class="btn" id="brk">🔧 Demo: break a lift</button><button class="btn" id="fix">✨ Demo: fix all</button>';
-  } else {
-    const list = rides.filter(r=>r.kind===tab).sort((a,b)=>a.secs-b.secs);
-    v.innerHTML = scene(tab)+list.map(rideCard).join('')+
-      '<button class="btn" id="sim">⚡ Demo: bus/train in 5 s</button>';
-  }
-  document.getElementById('hero').innerHTML = doko('happy');
+  document.getElementById('view').innerHTML = scene(tab)+'<div id="cards"></div>'+(tab==='access'
+    ? '<button class="btn" id="brk">🔧 Demo: break a lift</button><button class="btn" id="fix">✨ Demo: fix all</button>'
+    : '<button class="btn" id="sim">⚡ Demo: bus/train in 5 s</button>');
+  update();
 }
-// light refresh each second (only numbers) to keep taps stable
-function refreshNumbers(){
-  document.querySelectorAll('[data-w]').forEach(()=>{});
-  if(tab!=='access') render();
+function update(){
+  const cards = document.getElementById('cards');
+  if(tab==='access') syncList(cards, stations, STATION_CARD, fillStation);
+  else syncList(cards, rides.filter(r=>r.kind===tab).sort((a,b)=>a.secs-b.secs), RIDE_CARD, fillRide);
 }
 
 // ---------- Events ----------
@@ -168,13 +196,13 @@ document.addEventListener('click',e=>{
     const id=t.dataset.w;
     if(watch.has(id)){watch.delete(id);} else {watch.add(id); try{window.Notification&&Notification.permission==='default'&&Notification.requestPermission();}catch(_){}
       document.getElementById('hello').textContent='Got it! I’ll nudge you. 🐾'; navigator.vibrate&&navigator.vibrate(40);}
-    render(); return;
+    update(); return;
   }
   if(t.id==='tv'){ try{navigator.vibrate?navigator.vibrate(PAT.bus):alertUser('This device can’t vibrate, but I’ll always flash!','test','oops');}catch(_){} }
   if(t.id==='tn') alertUser('<b>Bus 040</b> to Piraeus is arriving!','bus','alert');
-  if(t.id==='sim'){ const r=rides.filter(x=>x.kind===tab).sort((a,b)=>b.secs-a.secs)[0]; r.secs=125; watch.add(r.id); fired.delete(r.id); render(); }
-  if(t.id==='brk'){ const ok=stations.flatMap(s=>s.devs.map(d=>[s,d])).filter(x=>x[1].ok&&x[1].n.startsWith('Elevator')); if(ok.length){const [s,d]=ok[Math.floor(Math.random()*ok.length)]; d.ok=false; if(watch.has(s.id)) alertUser(`Oops! <b>${s.name}</b>: ${d.n} is out of order.`,'access','oops',true);} render(); }
-  if(t.id==='fix'){ stations.forEach(s=>s.devs.forEach(d=>{d.ok=true})); alertUser('All lifts are working again! 🎉','access','happy'); render(); }
+  if(t.id==='sim'){ const r=rides.filter(x=>x.kind===tab).sort((a,b)=>b.secs-a.secs)[0]; r.secs=125; watch.add(r.id); fired.delete(r.id); update(); }
+  if(t.id==='brk'){ const ok=stations.flatMap(s=>s.devs.map(d=>[s,d])).filter(x=>x[1].ok&&x[1].n.startsWith('Elevator')); if(ok.length){const [s,d]=ok[Math.floor(Math.random()*ok.length)]; d.ok=false; if(watch.has(s.id)) alertUser(`Oops! <b>${s.name}</b>: ${d.n} is out of order.`,'access','oops',true);} update(); }
+  if(t.id==='fix'){ stations.forEach(s=>s.devs.forEach(d=>{d.ok=true})); alertUser('All lifts are working again! 🎉','access','happy'); update(); }
 });
 
 // ---------- Clock ----------
@@ -187,8 +215,9 @@ setInterval(()=>{
     }
     if(r.secs<=0){ r.secs=300+Math.floor(Math.random()*600); fired.delete(r.id); }
   });
-  refreshNumbers();
+  update();
 },1000);
+document.getElementById('hero').innerHTML = doko('happy');
 render();
 </script>
 </body></html>
