@@ -1,6 +1,6 @@
 # Doko: research
 
-Research for **Doko**, the Athens public-transport helper described in [HANDOFF.md](../HANDOFF.md). It's for deaf and hard-of-hearing riders first (visual and vibration alerts) and riders who need working lifts second. Researched Fri 27/11, 20:25–20:45. Everything marked "tested" was checked live then.
+Research for **Doko**, the Athens public-transport helper described in [HANDOFF.md](../HANDOFF.md). It's for deaf and hard-of-hearing riders first (visual and vibration alerts) and riders who need working lifts second. Researched Fri 27/11, 20:25–20:45, with a second pass on competitors at 22:50–23:15. Everything marked "tested" was checked live then.
 
 ## Verdict
 
@@ -10,15 +10,31 @@ Research for **Doko**, the Athens public-transport helper described in [HANDOFF.
   - STASY publishes live lift status for all 3 metro lines, tested.
   - Static metro, tram and bus timetables are on data.gov.gr.
   - **No public real-time metro API was found.**
-- **The gap is real:**
-  - The official ΟΑΣΑ app has live arrivals and notifications, but declares no accessibility features.
-  - STASY's lift page shows status but sends no alerts.
-  - Evelity is a beacon pilot at one station (Acropolis).
+- **The gap is real, but not where the current MVP starts** (second pass, see the table below):
+  - **Bus arrival alerts are not a gap for deaf riders.** The official ΟΑΣΑ app already shows live arrivals and sends arrival notifications (iOS Live Activities), and phone notifications already vibrate. Expect the judges to ask "why not just use the ΟΑΣΑ app?"
+  - **The open gap is information given only by sound:** station closures, trains not stopping, breakdowns, emergencies in a lift, and the next stop when the bus screen is off. No push alerts from STASY were found, and no deaf-focused alert app exists in Athens.
+  - STASY's lift page shows status but sends no alerts. That gap is real, but it helps wheelchair users, not deaf riders.
+  - Evelity is a beacon pilot at one station (Acropolis). STASY's own app for deaf riders is a set of sign-language FAQ videos with no live data (see [Existing solutions](#existing-solutions)).
   - Nobody combines **bus + metro + lift status** with **deaf-first visual and vibration alerts** for a watched trip.
 - **Main risks:**
   1. Overlap with the mobility ideas in the mentors' sheet (Βελισσαροπούλου's campus navigation, Ζέρη's "One Tool. One Accessible Journey") and with the team **Free2Move**. Differentiate on *deaf-first alerts*, not on maps.
   2. Metro times are schedule-only, so label them honestly.
   3. ΟΑΣΑ or STASY could build this themselves. Pitch Doko as the accessible front end to data they already publish or must publish.
+     - STASY has already backed one app for deaf riders (the sign-language guide, 2024). The ministry announced a metro guidance app for blind riders in May 2026.
+     - So a buyer exists, and the state is also active in the space next to Doko.
+  4. **Leading with bus countdowns makes Doko look like a copy of the ΟΑΣΑ app.** Lead the pitch and the demo with the moments announced only by sound instead: see the table below and ideas #1, #2, #3 and #6 in [deaf-transport-ideas.md](deaf-transport-ideas.md).
+
+### Which features fill a real gap (checked 27/11, 23:00)
+
+| Doko feature | A real gap for deaf riders? | Already exists |
+|---|---|---|
+| Bus countdown with an arrival alert | **No.** Arrival times are already visual, and notifications already vibrate. | ΟΑΣΑ app (Live Activities, notifications), Busmate, Bus & Go, Moovit |
+| Metro countdown | Weak. There's no live metro data, so it can only show the timetable. | Station boards, timetable-based apps |
+| Lift alerts for a watched station | Yes, but it's a problem for wheelchair users | STASY's lift page, which sends no alerts |
+| *Not built yet:* closures and trains not stopping, a train stuck in a tunnel, a lift SOS, "your stop is next" on the bus | **Yes. These are announced only by sound.** | Nothing found in Athens |
+
+- **Answer to "why not the ΟΑΣΑ app?":** Doko uses the same arrival data and doesn't compete on it. It covers the moments announced only by sound.
+- **Closure alerts: sources checked 27/11.** They can be polled. STASY posts closures as a homepage status bar and as notice boxes on each line's timetable page, not as news. It has no feed, and its site links no X or Facebook account. ΟΑΣΑ and Hellenic Train publish alerts as JSON. Details in [doko-announcements.md](doko-announcements.md).
 
 ## Data sources
 
@@ -68,26 +84,36 @@ Implications for the build:
 - **Deaf riders and audio-only information:**
   - RNID (Wales): **80%** of people with hearing loss who use public transport face barriers, and **38%** always or often avoid some types of transport. ([nation.cymru](https://nation.cymru/news/major-report-reveals-public-transport-inaccessible-to-thousands-of-deaf-people-in-wales/))
   - Poland, 2023, 71 deaf and hard-of-hearing respondents: problems getting up-to-date information from boards in stations and vehicles. ([Młodystach et al.](https://yadda.icm.edu.pl/baztech/element/bwmeta1.element.baztech-e85f3c2b-d9f4-45f9-88f6-6438205b4953/c/at2023_2_mlodystach_i_in_tomaszewski_evaluation_of_public.pdf))
+    - A search engine's summary of the abstract says respondents rated accessibility as adequate overall. **Unverified:** both copies of the paper refused automated access on 27/11.
+    - If that's true, it supports the pitch: routine trips work, and the gap is up-to-date and unplanned information.
   - Australia's Deafness Forum recommends combining audio with real-time **text** information. ([Deafness Forum](https://www.deafnessforum.org.au/?p=12615))
 - **Greece:**
   - ΟΑΣΑ's accessibility commitments target **blind riders** (audible stop announcements) and **wheelchair users** (showing whether an arriving bus is accessible). **Nothing deaf-specific was found.**
   - A December 2023 parliamentary reply says bus screens show messages "per ΟΑΣΑ instructions". ([dnews](https://www.dnews.gr/dhmosio/114052/oasa-draseis-gia-tin-kalyteri-eksypiretisi-tyflon-epivaton), [Parliament PDF](https://www.hellenicparliament.gr/UserFiles/67715b2c-ec81-4f0c-ad6a-476a34d732bd/12474165.pdf))
+  - The ministry's accessibility plan of May 2026 (10 actions, funded by the EU Social Climate Fund) includes enhanced *audio* announcements on line 1 and a guidance app for visually impaired riders. **It has nothing for deaf riders.** ([To Vima](https://www.tovima.com/society/a-more-inclusive-metro-network-by-2027/))
 - **Lifts:** an October 2024 parliamentary question complained that metro and suburban-rail lifts were out of service for long periods. Right now 8 of 216 are down.
 - **Scale (sponsor figures, not independent):** Evenly cites 34M deaf or hard-of-hearing people in the EU (7.8%) and over 800,000 people with hearing problems in Greece.
-- **Still needed:** one real testimony from a deaf rider and one from a wheelchair user. Ask Βελισσαροπούλου at our 13:15 session, or contact the Ελληνική Ομοσπονδία Κωφών (Hellenic Federation of the Deaf).
+- **Still needed:** one real testimony from a deaf rider and one from a wheelchair user. This is the weakest part of the case, and usefulness is 35% of the score.
+  - Ask Αποστολίδης at our 11:30 session. Evenly is a member of the Hellenic Federation of the Deaf, so Evenly may be able to introduce us to a deaf rider.
+  - Ask Βελισσαροπούλου at our 13:15 session, or contact the Ελληνική Ομοσπονδία Κωφών (Hellenic Federation of the Deaf).
 
 ## Existing solutions
 
 | Name | What it does | Gap Doko fills |
 |---|---|---|
-| **ΟΑΣΑ official app** ([App Store](https://apps.apple.com/app/id1104863353)) | Live bus arrivals, route map, arrival notifications, iOS Live Activities, spoken arrival announcements | No declared accessibility features; nothing deaf-first (no flash or vibration patterns); no lift status. Mixed reliability in reviews. |
+| **ΟΑΣΑ official app** ([App Store](https://apps.apple.com/app/id1104863353)) | Live bus arrivals, route map, arrival notifications, iOS Live Activities, spoken arrival announcements | No declared accessibility features and no lift status. **But its notifications are already visual and vibrate**, so arrival alerts alone aren't a gap; it only lacks the screen flash and distinct vibration patterns. Mixed reliability in reviews. |
+| Third-party bus apps: Busmate ([App Store](https://apps.apple.com/app/id6477835676)), Bus & Go | Live arrivals from the same ΟΑΣΑ data, favourite stops | No declared accessibility features; nothing deaf-first. They show that bus arrivals are a crowded, ordinary feature. |
 | **STASY lift page** ([stasy.gr/elevators](https://www.stasy.gr/elevators/)) | Live lift status per station | A web page you must check yourself: no alerts, no link to your trip, lifts only |
+| **ΣΤΑ.ΣΥ Sign language guide** ([App Store](https://apps.apple.com/gr/app/id6736364432?l=en)). Developer Nikolaos Pachtas (DIN). Version 1.0 on 7/10/2024, last update 2.2 on 7/11/2024. | Short Greek Sign Language videos answering common questions (tickets, departures, travel tips) for the metro, the tram and ΗΣΑΠ. Listed for iPad. | A static FAQ: no live alerts, arrivals or lift status, and no ratings yet. It was renamed at the request of ΣΤΑΣΥ and SHARP AS IKE, so **STASY has already backed an app for deaf riders**. That makes STASY a likely buyer or partner, not only a competitor. |
 | **Evelity** at Acropolis station (since Dec 2024) | Indoor guidance by Bluetooth beacons; text instructions for deaf users | One pilot station, needs installed beacons, no live arrivals or lift alerts |
-| Moovit, Google Maps | General trip planning, some step-free routing | Not deaf-first; no STASY lift status (not verified for Athens) |
+| **Ministry metro guidance app**, announced 5/5/2026 by Κυρανάκης ([To Vima](https://www.tovima.com/society/a-more-inclusive-metro-network-by-2027/)) | A guidance app for the Athens and Thessaloniki metros, like the Acropolis pilot, for visually impaired riders. Part of a 10-action plan funded by the EU Social Climate Fund; station works start in 2027. | No deaf features, lift alerts or live arrivals mentioned, and no builder or launch date named. Watch it: the state could extend it into Doko's space. |
+| Moovit, Google Maps | General trip planning, some step-free routing | Not deaf-first, and no STASY lift status found. Moovit's wheelchair data depends on transport agencies supplying it, and Athens isn't among the agencies named ([Moovit](https://moovit.com/press-releases/realtime-crowding-info-wheelchair-accessibility-feature/)). One third-party guide says both predict Athens buses worse than the ΟΑΣΑ app, and that Google often shows the timetable instead of live positions ([secnews](https://www.secnews.gr/en/729141/oasis-tilematiki-odigos/); unverified). |
 | mATHENA "Navigation/GPS" (22 apps) | Almost all are for blind users (Blind Assistant, Guide Dots, ViaOpta Nav and others) | No Athens-transit or deaf-first app listed |
-| The national relay service and the "iris" stations at Syntagma metro | Remote sign-language interpretation | Human interpretation for conversations, not trip alerts |
+| The national relay service and the "iris" video-interpreting station at Syntagma metro. Syntagma opened in Dec 2020 as a one-year pilot run by the Εθνικό Ίδρυμα Κωφών ([Greek City Times](https://greekcitytimes.com/2020/12/16/syntagma-metro-service-deaf/)); whether it still runs is unverified. | Remote sign-language interpretation | Human interpretation for conversations, not trip alerts |
 
 **Doko's one-liner:** the only Athens transit helper where every alert arrives **visually and by vibration**, and where *your* station's lifts warn *you* before you travel.
+
+**A sharper one-liner** (proposed 27/11 23:15, not decided): Doko warns deaf riders about what Athens transport only says out loud (closures, trains not stopping, breakdowns), and about broken lifts on their route, with a flash and a vibration, on the trip they're taking. Use it only once at least one of those alerts is built.
 
 ## Laws and "why now"
 
