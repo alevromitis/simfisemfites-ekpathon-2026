@@ -1,2 +1,51 @@
-# simfisemfites-ekpathon-2026
-Ekpathon 2026 simfisemfites project
+# simfisemfites · ΕΚΠΑthon 2026
+
+Team **simfisemfites**'s entry for ΕΚΠΑthon 2026 (27–29 Nov 2026, Τμήμα Πληροφορικής & Τηλεπικοινωνιών ΕΚΠΑ).
+The theme is *Innovation in Digital Accessibility Technologies for People with Disabilities (ΑμεΑ)*.
+
+> **Status:** the idea is still being decided. See [docs/idea.md](docs/idea.md).
+
+## Team
+
+| Member | Role |
+|---|---|
+| Ορέστης Αλεύριτης | Team contact |
+| Βαγγέλης Συρσίρης | |
+| Θεοφάνης Μοτσενίγος | |
+
+## Key deadlines
+
+| When | What |
+|---|---|
+| Sat 28/11 18:00 | Mandatory Pitching Workshop (at least 1 member must attend) |
+| Sat 28/11 evening | Target: working demo, pitch deck started |
+| **Sun 29/11 13:30** | **Submission. Nothing may change in the code or deck after this, or the team is disqualified.** |
+| Sun 29/11 16:00–19:00 | Pitch: 3 min plus 2 min Q&A |
+
+## Judging
+
+| Criterion | Weight |
+|---|---|
+| Usefulness: on theme, accessible, solves a real problem | 35% |
+| Originality: how it differs from what already exists | 30% |
+| Implementation: it works and is sustainable | 25% |
+| Collaboration: each member's contribution is visible | 10% |
+
+## Repository layout
+
+```
+docs/        idea, research, mentoring notes, contributions, AI-tools declaration, submission checklist
+pitch/       pitch deck (organizers' template) and speaker notes
+demo/        demo video and screenshots
+src/         source code (structure decided once the idea and stack are fixed)
+```
+
+## Deliverables
+
+Reply to the organizers' email before Sun 29/11 13:30. The checklist is in [docs/submission-checklist.md](docs/submission-checklist.md).
+
+1. The pitch deck, made accessible itself → `pitch/`
+2. What each member did → [docs/team.md](docs/team.md)
+3. The source code (this repo) and an executable → `src/`, plus a GitHub release
+4. A demo video → `demo/`
+5. The AI tools and libraries used → [docs/ai-tools.md](docs/ai-tools.md)

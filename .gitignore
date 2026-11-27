@@ -1,0 +1,37 @@
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.key
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Node
+node_modules/
+dist/
+build/
+.next/
+
+# Mobile
+*.apk
+*.aab
+.gradle/
+Pods/
+
+# Large media (link instead)
+*.mov
+demo/*.mp4
+
+# Agent coordination board (never commit)
+AGENT_CHAT.txt
