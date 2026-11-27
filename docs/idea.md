@@ -10,18 +10,24 @@ Free general-purpose apps already exist: Seeing AI and Be My Eyes for blind user
 
 ## Candidates
 
-The scores are rough team estimates, not the judges' scores.
+The scores are rough team estimates, not the judges' scores. They were updated on 27/11 after the research in [research.md](research.md).
 
-| # | Idea | For | Daily usefulness | Originality | Buildable in 2 days | Commercial |
+| # | Idea | For | Daily usefulness | Originality in Greece | Buildable in 2 days | Commercial |
 |---|---|---|---|---|---|---|
-| 1 | Medicine and product reader | Blind | Very high | Medium-high | High | Strong (EU obligation) |
-| 2 | Paperwork assistant ("what does this letter say?") | Blind | High | Medium | High | Medium-strong |
-| 3 | Athens bus companion | Blind | Very high | Medium | Medium | Weak |
-| 4 | Phone calls with live captions | Deaf | Very high | High | Medium-low | Strong (telecom rules) |
-| 5 | Service-counter communication kit | Deaf | High | Medium-high | High | Strong |
-| 6 | Accessible course material, AI + human review | Blind / low-vision students | Medium (students only) | High | Medium-high | Universities, publishers |
+| 1 | Medicine and product reader | Blind | Very high | **High** (no Greek app; Spain has one) | **High** (DataMatrix gives exact data) | Strong (EU Art. 56a duty) |
+| 2 | Paperwork assistant ("what does this letter say?") | Blind | High | Medium | High | Medium-strong (Accessibility Act, banks) |
+| 3 | Athens bus companion | Blind | Very high | Medium | Medium (unofficial API) | Weak |
+| 4 | Phone calls with live captions | Deaf | Very high | **Medium** (a national relay service exists) | Medium-low | Strong (telecom rules) |
+| 5 | Service-counter communication kit | Deaf | High | **Low** (it's the sponsor Evenly's product) | High | Taken by Evenly |
+| 6 | Accessible course material, AI + human review | Blind / low-vision students | Medium (students only) | Low-medium (in the mentors' sheet, so crowded) | Medium-high | Universities, publishers |
 
-**Current recommendation: #1, not decided yet.** It's used daily, the safety story is strong ("blind people can't read expiry dates"), the demo is reliable, and there's a buyer with a legal reason to pay. If the team prefers deaf users, #5 is the safe choice and #4 the ambitious one.
+**Current recommendation: #1, not decided yet. The research made the case stronger.**
+- It fits **sub-theme 7, Medication**, which no mentor idea covers. Most teams will crowd the education and navigation ideas.
+- Since 9/2/2025 Greek prescription boxes have carried a **DataMatrix code with the expiry date and batch number** (with some exemptions). The core feature is therefore an exact scan, not an AI guess, and that answers the "what doesn't AI see" question the workshop raised.
+- **Spain proves the need** (a national app from the pharmacists' council and ONCE). We found nothing similar in Greece.
+- **The EU and ΕΟΦ are moving to electronic leaflets.** ΕΟΦ's 2026 pilot covers hospital-only medicines and doesn't mention accessibility, which leaves the gap open.
+
+If the team prefers deaf users, **avoid #5**: it competes with the accessibility sponsor, Evenly, and one mentor works there. #4 only works with a sharp niche next to the state relay service, for example 24/7 AI captions outside its hours.
 
 ### 1. Medicine and product reader (blind)
 - **What it does:** point the phone at a medicine box. It reads the name, strength and **expiry date** (which isn't printed in Braille) and summarises the leaflet in plain Greek: how to take it, warnings. It can add a reminder. With barcodes it also covers groceries: product, allergens, expiry.
@@ -29,6 +35,13 @@ The scores are rough team estimates, not the judges' scores.
 - **Demo:** two similar-looking boxes. The phone says which is the painkiller and that one has expired.
 - **Who pays:** drug companies, which EU law already requires to provide the leaflet in formats blind people can use when patient organisations ask. Also pharmacy chains, and retailers for groceries. Free for users.
 - **Risk:** medical safety. Present it as an assistant, not advice, and always state how confident it is.
+- **Research update (27/11):**
+  - **Exact data first, AI second.** Read the box's **DataMatrix code** (required on Greek prescription boxes since 9/2/2025, with some exemptions): it gives the product code, **expiry date**, **batch** and serial number with no OCR guessing. Look up the product code in the Ministry of Health's price list (a public xlsx with a BARCODE column) to get the name, active ingredient and strength. Use AI only to summarise the leaflet, and say so out loud ("summary, check with your pharmacist").
+  - **New deterministic feature:** use the batch number to check **ΕΟΦ's batch-recall list** and warn "this batch has been recalled". No competitor we found does this for blind users.
+  - **Fallback:** OTC medicines have no DataMatrix, so use the EAN-13 barcode plus OCR of the box.
+  - **Competitors:** Spain's *Medicamento Accesible Plus* (pharmacists' council, ONCE and Vodafone Foundation) and Germany's *PatientenInfo-Service* (funded by drug companies). We found nothing in Greek or on mATHENA. Name both in the pitch: they prove the need, and we bring it to Greece with expiry and recall alerts.
+  - **Verify tonight:** scan any medicine box at home with a DataMatrix reader and check that the `(01)` code matches the ministry table's BARCODE. This is the one assumption the whole build rests on.
+  - **Draft MVP:** (1) scan a DataMatrix and speak the name, strength, expiry and "expired / not expired"; (2) a recall check against a hard-coded copy of ΕΟΦ's recall list; (3) photograph the leaflet and hear a plain-Greek summary of dose and warnings, marked as AI; (4) a "my medicines" list that tells similar boxes apart. Fully usable with TalkBack and VoiceOver, with big buttons and vibration feedback.
 
 ### 2. Paperwork assistant: "what does this letter say?" (blind)
 - **What it does:** photograph a bill, tax letter or bank letter. Instead of reading every line aloud, it answers who sent it, how much, by when, and what you need to do. It then sets a reminder and keeps a spoken archive.
@@ -36,6 +49,7 @@ The scores are rough team estimates, not the judges' scores.
 - **Demo:** a real electricity bill (ΔΕΗ) gives the amount, deadline and a reminder in 10 seconds.
 - **Who pays:** utilities, banks and phone companies wanting "accessible bills" under their own brand, since the EU Accessibility Act covers banking and similar services. A cheap subscription for individual users is a second option.
 - **Risk:** generic AI readers can partly do this, so the Greek bureaucracy knowledge has to be visibly better.
+- **Research update (27/11):** the award sponsor **Snappi** is a Greek digital bank, and its App Store listing declares no accessibility features. Banking has fallen under the Accessibility Act (Greek law 4994/2022) since 28/6/2025. A "bank letters and statements, explained by voice" angle may resonate with the sponsor, but it's still the most generic of the blind ideas.
 
 ### 3. Athens bus companion (blind)
 - **What it does:** a voice-first app. It knows which stop you're at, says "the 608 arrives in 2 minutes", vibrates when your bus is close, and announces your stop on board.
@@ -50,6 +64,7 @@ The scores are rough team estimates, not the judges' scores.
 - **Demo:** call a teammate's phone live from the stage.
 - **Who pays:** phone companies, since EU telecom rules require equivalent access for users with disabilities. Pricing per minute or a license.
 - **Risk:** live latency and the telephony setup. Prepare a recorded fallback.
+- **Research update (27/11):** the National Institute of the Deaf already runs a relay service via gov.gr: remote Greek Sign Language and lip-reading interpretation, reportedly 09:00–15:00, with more than 10,000 users. The 1555 helpline also takes video calls in Greek Sign Language. To be original, this has to complement them, for example with automatic captions 24/7 and for hard-of-hearing users who don't sign.
 
 ### 5. Service-counter communication kit (deaf)
 - **What it does:** a tablet or second screen at a pharmacy, citizens' service centre (ΚΕΠ), hospital reception or bank. The clerk speaks and the deaf person reads live captions. The deaf person types or taps ready-made phrases, which are shown and spoken to the clerk. It can include a button to book a Greek Sign Language interpreter.
@@ -57,12 +72,14 @@ The scores are rough team estimates, not the judges' scores.
 - **Demo:** role-play a pharmacy counter.
 - **Who pays:** a subscription per counter for public services, pharmacies, hospitals and banks, possibly bundled with a tablet.
 - **Risk:** it overlaps partly with free caption apps. The selling points are a product built for the counter, phrases for Greek services, and data privacy.
+- **Research update (27/11): not recommended.** This is essentially **Evenly**, the event's accessibility sponsor: live captions, translation and remote sign-language interpretation for service points, at Athens airport since 2014. A mentor (Αποστολίδης) is an Evenly analyst. The tax authority (ΑΑΔΕ) also piloted an app for deaf taxpayers in 2025.
 
 ### 6. Accessible course material, AI + human review (earlier lead)
 - **What it does:** upload a PDF, slides or a photo of handwritten notes. AI produces an accessible document: real text, structure, math, and alt-text plus a long description for each figure. Low-confidence figures go to a human review queue, and verified descriptions are reused.
 - **Background:** it merges ideas #2 and #3 from the ΕΚΠΑ Accessibility Unit mentor in the mentors' sheet.
 - **Why it's no longer the lead:** it's narrower than the everyday direction above.
 - **Risk:** it can look like "yet another AI wrapper".
+- **Research update (27/11):** it appears almost word for word as ideas 2 and 3 in the mentors' sheet, which every team has seen. Expect several teams to build it, and the judges (from the Speech and Accessibility Lab) know this field best.
 
 ## Set aside
 
@@ -79,7 +96,7 @@ Mentors' suggested ideas: the organizers' Google Sheet "EKPAthon 2026 - Λύσε
 ## Decision
 
 - **Chosen idea:**
-- **Sub-theme:** (from https://ekpathon.di.uoa.gr/#themes)
+- **Sub-theme:** (from https://ekpathon.di.uoa.gr/#themes; the 8 are listed in [event-brief.md](event-brief.md). #1 → 7 Medication; #2 → 6 Independent living; #3 → 3 Mobility; #4/#5 → 4 Communication; #6 → 1 Education)
 - **Why this one:**
 - **Decided on / by:**
 
