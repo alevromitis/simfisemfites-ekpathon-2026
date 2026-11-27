@@ -12,6 +12,7 @@ The theme is *Innovation in Digital Accessibility Technologies for People with D
 | Ορέστης Αλεύριτης | |
 | Βαγγέλης Συρσίρης | Team contact |
 | Θεοφάνης Μοτσενίγος | |
+| Σωτήρης Μπογιατζής |
 
 ## Key deadlines
 
