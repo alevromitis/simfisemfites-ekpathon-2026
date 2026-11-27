@@ -39,26 +39,39 @@ Six of the eight judge on accessibility and two on business. Expect questions on
 
 ## Mentors (16) and who to book
 
-At least **6 sessions** with **6 different mentors**, **15 minutes each**, booked in the Excel sheet handed out Friday. Bring 2–3 sharp questions per session and note the answers in [mentoring.md](mentoring.md).
+At least **6 sessions** with **6 different mentors**, **15 minutes each**, all on **Saturday 28/11**. Book them in the organizers' Google Sheet: see the third email below. **Morning slots must be booked before 11:00 Saturday**, and slots go first come, first served. Hours, free slots and a proposed booking are in [mentoring.md](mentoring.md).
 
-| Mentor | Area | Background (sheet / site) | Book for |
+Roles below come from the booking sheet's "Μέντορες" tab, which corrects the website. Note: **Ορφανίδου and Γκούμας both work at Snappi** (award sponsor) and **Αποστολίδης at Evenly** (accessibility sponsor).
+
+| Mentor | Role | Saturday | Book for |
 |---|---|---|---|
-| Αριάδνη Βελισσαροπούλου | Accessibility | ΕΚΠΑ Accessibility Unit (ΜοΠρο) staff, MSc Special Education. Gave Friday's workshop 1 and wrote 7 of the mentors' ideas. | **Real student needs**, access to users for a quick test, whether the unit would pilot it |
-| Δρ. Αλέξανδρος Πίνο | Tech, education, communication | Co-author of ATHENA and mATHENA | **"Does this already exist?"**, Greek TTS, what Κουρουπέτρογλου will find novel |
-| Ρόδη Ορφανίδου | Digital accessibility | Gave Friday's workshop 2 on AI's blind spots | **AI failure modes**, how to present confidence |
-| Νικόλαος Αποστολίδης | Digital accessibility | Accessibility Analyst at **Evenly** (the accessibility sponsor), software engineer | **TalkBack/VoiceOver UX review**, what Evenly already covers |
-| Χριστίνα Ζέρη | Digital accessibility | Founder and CEO of Perfectaki, an accessibility data platform | Data sources and structuring, go-to-market |
-| Θεόδωρος Κρίντας | Entrepreneurship | Founder and CEO of Koubaras Ltd, external professor at AUEB | **Who pays and the business model** |
-| Αλέξανδρος Γκούμας | Entrepreneurship / ESG | Gives Saturday's optional ESG workshop | Selling to companies as ESG plus legal compliance |
-| Παύλος Πετσάβας | Accessibility | ΕΚΠΑ, Dept. of Pedagogy (Secondary Education) | Inclusive education angle (wrote AccessMyStudies and NeuroFlow) |
-| Μιχάλης Βιταντζάκης | Digital accessibility | | Second accessibility opinion |
-| Εμμανουήλ Ζούλιας | Accessibility and technology | | Tech plus accessibility review |
-| Χρήστος Καρακασίδης | Tech and entrepreneurship | | Architecture plus business sanity check |
-| Θοδωρής Έξαρχος | Technology | | Architecture review |
-| Βασιλική Ζήση | Accessibility | | User needs |
-| Γεώργιος Μαρκατάτος, Αθανασία Λουκίδου, Ευθύμης Σερπετζόγλου | Entrepreneurship | | Business model, market size, pitch |
+| Αριάδνη Βελισσαροπούλου | ΕΚΠΑ Accessibility Unit (ΜοΠρο), MSc Special Education. Gave Friday's workshop 1 and wrote 7 of the mentors' ideas. | In person, 11–14 and 15–18 | **Real student needs**, users to test with, a ΜοΠρο pilot |
+| Αλέξανδρος Πίνο | ΕΚΠΑ staff, assistive technology and digital accessibility. Co-author of ATHENA/mATHENA. | In person, 11–14 and 15–18 | **"Does this already exist?"**, Greek TTS |
+| Εμμανουήλ Ζούλιας | ΕΚΠΑ staff, **Health Informatics Lab, Nursing** | Online, 11–12, 13–14, 15–16, 17–18 | **Medical safety of the medicine reader** |
+| Ροδή Ορφανίδου | UI/UX and Accessibility Specialist at **Snappi**. Gave Friday's workshop 2 on AI's blind spots. | In person, 11–14 | **AI failure modes**, accessible UX |
+| Νικόλαος Αποστολίδης | Accessibility Analyst at **Evenly**, software engineer | In person, 11–14 | **TalkBack/VoiceOver review**, what Evenly covers |
+| Αθανασία Λουκίδου | Accessibility Specialist (Univ. of Macedonia), lecturer in entrepreneurship | Online, 11–14 | Accessibility plus business in one session |
+| Θεόδωρος Κρίντας | Founder and CEO of Koubaras Ltd, professor at AUEB | In person, 11–14 | **Who pays, business model** |
+| Αλέξανδρος Γκούμας | ESG Analyst at **Snappi Bank**. Gives the 11:00 ESG workshop. | In person, 11:30–14 | ESG plus compliance pitch to companies |
+| Γεώργιος Μαρκατάτος | Founder and GM of GM395 | In person, 11–14 | Business model, pitch |
+| Ευθύμης Σερπετζόγλου | Founder and CEO of Musubi, innovation consultant | In person, 11–14 and 15–18 | Business model, pitch |
+| Μιχάλης Βιταντζάκης | Digital Accessibility Specialist | In person, 11–14 and 15–18 | Second accessibility review |
+| Θοδωρής Έξαρχος | AI/ML Engineer | In person, 11–14 and 15–18 | Tech and AI architecture |
+| Χριστίνα Ζέρη | Founder and CEO of Perfectaki (accessibility data) | In person, 15–18 | Data sourcing, go-to-market |
+| Χρήστος Καρακασίδης | Founder of TheHappyAct, neurodiversity advocate (quiet room) | In person, 11–14 (afternoon unconfirmed) | Tech and business sanity check |
+| Βασιλική Ζήση | Museologist and musician, cultural accessibility consultant | Online, 15–18 | User needs (entertainment and culture) |
+| Παύλος Πετσάβας | ΕΚΠΑ Pedagogy lecturer (wrote AccessMyStudies and NeuroFlow) | Online, 15–18 (unconfirmed) | Inclusive education |
 
-**Suggested minimum set of 6:** Βελισσαροπούλου, Πίνο, Ορφανίδου, Αποστολίδης, Κρίντας, plus one more business mentor (Γκούμας for the ESG angle, or Μαρκατάτος / Λουκίδου / Σερπετζόγλου). Book user-needs sessions on Saturday morning and business and pitch sessions on Saturday afternoon or Sunday 10:00–13:00.
+**All business and sponsor mentors are available only in the morning**, so the morning fills first.
+
+## Third email: mentor booking (Fri 27/11, 20:07)
+
+"ΕΚΠΑthon 2026 - Πρόγραμμα Μεντόρων και Excel Ανάθεσης Συνεδριών σε Ομάδες", forwarded by Βαγγέλης.
+- The [booking sheet](https://docs.google.com/spreadsheets/d/1WldYH8Wfn0p-MY6kncSFRpF_dr6thDCZb1vwxOvnszc/edit?usp=sharing): click a mentor's time cell and pick the team name from the dropdown.
+- "Run to book": other teams may take the slots. Don't leave it to the last minute. **Morning sessions must be booked before 11:00 Saturday.**
+- Again: at least 6 *different* mentors, never the same one twice. It repeats the link to the mentors' ideas sheet.
+- **Status at 20:25:** 25 teams registered, 90 of 254 slots booked, 11 teams at 6/6. **simfisemfites is at 6/6, OK.** Our sessions are listed in [mentoring.md](mentoring.md).
+- Other team names, for a sense of the competition: VisionAid (probably for blind users), EchoSTEM, Free2Move, Innovaid, FineLife, Mentalists, DITclusion, I.D.E.A., Γλαῦξ, AMMITA and others. None suggests medication.
 
 ## Mentors' ideas sheet (full list)
 

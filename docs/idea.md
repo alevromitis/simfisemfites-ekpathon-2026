@@ -97,10 +97,14 @@ Mentors' suggested ideas: the organizers' Google Sheet "EKPAthon 2026 - Λύσε
 
 ## Decision
 
-- **Chosen idea:**
-- **Sub-theme:** (from https://ekpathon.di.uoa.gr/#themes; the 8 are listed in [event-brief.md](event-brief.md). #1 → 7 Medication; #2 → 6 Independent living; #3 → 3 Mobility; #4/#5 → 4 Communication; #6 → 1 Education)
+- **Chosen idea: Doko**, an Athens public-transport helper (ΟΑΣΑ buses, metro, lift status) that delivers every alert **visually and by vibration**. It serves deaf and hard-of-hearing riders first and riders who need working lifts second. The spec and prototype status are in [HANDOFF.md](../HANDOFF.md); research is in [doko-research.md](doko-research.md). It's close to candidate #3 above, reframed for deaf riders.
+- **Sub-theme:** **3 Mobility and navigation**, with a link to 4 Communication (from https://ekpathon.di.uoa.gr/#themes; the 8 are listed in [event-brief.md](event-brief.md)).
 - **Why this one:**
-- **Decided on / by:**
+  - Live data is reachable today: the ΟΑΣΑ telematics API and STASY's lift page, both tested 27/11.
+  - Nothing in Athens combines bus, metro and lift status with deaf-first alerts.
+  - Βαγγέλης already has a working front end.
+- **Decided on / by:** 27/11 evening. The team chose it (Βαγγέλης pushed HANDOFF.md at 20:22) and Ορέστης confirmed it.
+- **The medicine reader (#1)** stays documented above as researched and set aside. Its research is in [research.md](research.md).
 
 ## One-liner
 
