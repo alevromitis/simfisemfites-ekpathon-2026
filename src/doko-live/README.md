@@ -2,15 +2,24 @@
 
 Doko is an Athens transit prototype by team simfisemfites for ΕΚΠΑthon 2026. It gives deaf and hard-of-hearing riders visible, vibration and optional system alerts for bus arrivals and getting off at a chosen stop. Alert history keeps the messages available for later.
 
+## Quick setup
+
+You need Python 3.9 or newer with time-zone data for `Europe/Athens`. The offline demo uses Python’s standard library and bundled web assets.
+
+1. Open a terminal in the repository root (the folder containing `src/`).
+2. Start the demo and leave the terminal open.
+
+   ```bash
+   python3 src/doko-live/server.py --demo
+   ```
+
+3. Open [Doko on localhost](http://localhost:8787/) and select the sample stop **90101** to see simulated bus arrivals.
+
+Press **Ctrl+C** in the terminal to stop the server. If port 8787 is in use, add `--port 9000` to the command and open [Doko on port 9000](http://localhost:9000/).
+
 ## Run the GitHub demo
 
-From the repository root, run the following with Python 3.9 or newer and system time-zone data.
-
-```bash
-python3 src/doko-live/server.py --demo
-```
-
-Open [Doko on localhost](http://localhost:8787/). The demo runs on **virtual sensors**, in Greek and English. They are hypothetical: Athens buses, trains and stations don't have them today, so `sensors.py` simulates them. The network (stops, routes, timetables) is sample data, and the demo makes no request to ΟΑΣΑ, STASY or any other outside service, and needs no GPS. See [docs/doko-sensors.md](../../docs/doko-sensors.md) for what each sensor is and why.
+The demo runs on **virtual sensors**, in Greek and English. They are hypothetical: Athens buses, trains and stations don't have them today, so `sensors.py` simulates them. The network (stops, routes, timetables) is sample data, and the demo makes no request to ΟΑΣΑ, STASY or any other outside service, and needs no GPS. See [docs/doko-sensors.md](../../docs/doko-sensors.md) for what each sensor is and why.
 
 | Sensor | What Doko shows | Where |
 |---|---|---|
