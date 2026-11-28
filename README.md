@@ -3,9 +3,17 @@
 Team **simfisemfites**'s entry for ΕΚΠΑthon 2026 (27–29 Nov 2026, Τμήμα Πληροφορικής & Τηλεπικοινωνιών ΕΚΠΑ).
 The theme is *Innovation in Digital Accessibility Technologies for People with Disabilities (ΑμεΑ)*.
 
-## Doko quick setup
+## Try Doko online
 
 Doko shows simulated Athens transit arrivals, station announcements, accessible walking transfers, and vehicle and station disruptions. Riders can watch a vehicle for approach and arrival alerts, or watch a station for closures and changes to lifts and escalators. Alerts appear on screen and can also vibrate on supported devices.
+
+Open **[Doko online](https://doko.taild4c763.ts.net)** in any current browser, on a phone or a computer. Nothing needs to be installed: it is a plain web page, so it uses your browser and the screen reader you already have. Screen-reader speech has so far been tested with Orca on Linux; the [open platform checks](docs/doko-frontend-comparison.md#platform-coverage) list the rest.
+
+The site runs this repository's rider app and backend on the simulated network, so every station, train and disruption is made up. Choose **Syntagma**, select **M1-01** or **M1-02**, and start arrival alerts. Keep the page open to receive them.
+
+The site is hosted on a Raspberry Pi for the event. If it doesn't respond, run Doko yourself with the quick setup below.
+
+## Doko quick setup
 
 Install Node.js 22.12 or newer and npm. Run `npm ci` once from the repository root. Then run these commands in three terminals from that same folder.
 
@@ -89,6 +97,6 @@ Reply to the organizers' email before Sun 29/11 13:30. The checklist is in [docs
 
 1. The pitch deck, made accessible itself → `pitch/`
 2. What each member did → [docs/team.md](docs/team.md)
-3. The source code (this repo) and an executable → see Doko quick setup above, plus a GitHub release
+3. The source code (this repo) and an executable → [Doko online](https://doko.taild4c763.ts.net), or run it with Doko quick setup above, plus a GitHub release
 4. A demo video → `demo/`
 5. The AI tools and libraries used → [docs/ai-tools.md](docs/ai-tools.md)
