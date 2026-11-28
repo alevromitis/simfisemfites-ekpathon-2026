@@ -13,6 +13,8 @@
     {"id":"EQ_FAL_LIFT","station":"FAL","type":"ramp_lift","label":"Platform lift"}
   ],
   "equipment_states": ["ok","fault"],
+  "station_states": ["open","closed"],
+  "vehicle_states": ["running","broken"],
   "door_sensors": {
     "per_door": true,
     "doors_per_vehicle": "see lines[].doors in network.json",
@@ -26,7 +28,11 @@
     "vehicle.door_fault":       {"severity":"warn","push":true,"vibrate":[60,40,60,40,60,40,200],"text":"Door {door} on {vehicle} is jammed"},
     "vehicle.door_restored":    {"severity":"ok","push":true,"vibrate":[300],"text":"Door {door} on {vehicle} works again"},
     "station.equipment_fault":  {"severity":"warn","push":true,"vibrate":[80,60,80,60,80],"text":"{label} at {station_name} is out"},
-    "station.equipment_restored":{"severity":"ok","push":true,"vibrate":[300],"text":"{label} at {station_name} works again"}
+    "station.equipment_restored":{"severity":"ok","push":true,"vibrate":[300],"text":"{label} at {station_name} works again"},
+    "station.closed":           {"severity":"warn","push":true,"vibrate":[120,60,120,60,400],"text":"{station_name} is closed: {reason}"},
+    "station.reopened":         {"severity":"ok","push":true,"vibrate":[300],"text":"{station_name} is open again"},
+    "vehicle.breakdown":        {"severity":"warn","push":true,"vibrate":[400,100,400],"text":"{vehicle} has broken down: {reason}"},
+    "vehicle.recovered":        {"severity":"ok","push":true,"vibrate":[300],"text":"{vehicle} is moving again"}
   },
-  "event_shape": {"t":"sim seconds","type":"one of event_types","severity":"info|ok|warn","push":"bool","vibrate":"ms pattern","msg":"rendered text","vehicle":"id?","line":"id?","station":"id?","equipment":"id?","door":"1-based index?"}
+  "event_shape": {"t":"sim seconds","type":"one of event_types","severity":"info|ok|warn","push":"bool","vibrate":"ms pattern","msg":"rendered text","vehicle":"id?","line":"id?","station":"id?","equipment":"id?","door":"1-based index?","reason":"free text for closures and breakdowns?","eta_s":"seconds?"}
 }

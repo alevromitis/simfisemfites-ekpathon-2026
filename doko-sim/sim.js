@@ -11,10 +11,11 @@
       for (let i = 1; i < l.shape.length; i++) l.len.push(l.len[i - 1] + Math.hypot(l.shape[i][0] - l.shape[i - 1][0], l.shape[i][1] - l.shape[i - 1][1]));
       l.cycle = 2 * (l.dwell_s + l.travel_s);
       S.lines[l.id] = l;
-      l.vehicles.forEach(v => S.veh.push({ id: v.id, line: l, off: v.offset_s, doorFault: new Set(), key: null, warned: false }));
+      l.vehicles.forEach(v => S.veh.push({ id: v.id, line: l, off: v.offset_s, doorFault: new Set(), key: null, warned: false, broken: false }));
     });
     S.eq = {}; sens.equipment_sensors.forEach(e => S.eq[e.id] = Object.assign({ ok: true }, e));
     S.types = sens.event_types;
+    S.closed = {};
     S.on = fn => S.subs.push(fn);
     S.emit = (type, d) => {
       const T = S.types[type], e = Object.assign({ t: S.t, type, severity: T.severity, push: T.push, vibrate: T.vibrate }, d);
@@ -36,11 +37,12 @@
       const u = (L - l.len[i - 1]) / (l.len[i] - l.len[i - 1]);
       return [l.shape[i - 1][0] + u * (l.shape[i][0] - l.shape[i - 1][0]), l.shape[i - 1][1] + u * (l.shape[i][1] - l.shape[i - 1][1])];
     };
-    S.doors = (v, n) => { const w = S.where(v); if (v.doorFault.has(n)) return 'fault'; return w.state === 'dwell' && w.rem > 0 ? 'open' : 'closed'; };
+    S.doors = (v, n) => { const w = S.where(v); if (v.doorFault.has(n)) return 'fault'; return w.state === 'dwell' && !S.closed[w.at] && w.rem > 0 ? 'open' : 'closed'; };
     S.eta = id => {
+      if (S.closed[id]) return [];
       const out = [];
       S.veh.forEach(v => {
-        const l = v.line, i = l.stations.indexOf(id); if (i < 0) return;
+        const l = v.line, i = l.stations.indexOf(id); if (i < 0 || v.broken) return;
         const w = S.where(v), tgt = i === 0 ? 0 : l.dwell_s + l.travel_s;
         const here = w.state === 'dwell' && w.at === id;
         out.push({ vehicle: v.id, line: l.id, dest: S.st[l.stations[1 - i]].name, eta: here ? 0 : (tgt - w.ph + l.cycle) % l.cycle, here });
@@ -52,19 +54,36 @@
     S.setDoor = (vid, n, ok) => { const v = S.veh.find(x => x.id === vid); if (v.doorFault.has(n) === !ok) return;
       ok ? v.doorFault.delete(n) : v.doorFault.add(n);
       S.emit(ok ? 'vehicle.door_restored' : 'vehicle.door_fault', { vehicle: vid, line: v.line.id, door: n }); };
+    S.setStation = (id, open, reason) => {
+      if (!!S.closed[id] === !open) return;
+      if (open) delete S.closed[id]; else S.closed[id] = reason || 'unspecified';
+      S.emit(open ? 'station.reopened' : 'station.closed', { station: id, reason: open ? undefined : S.closed[id] });
+    };
+    S.setVehicle = (vid, ok, reason) => {
+      const v = S.veh.find(x => x.id === vid); if (v.broken === !ok) return;
+      v.broken = !ok; const w = S.where(v);
+      S.emit(ok ? 'vehicle.recovered' : 'vehicle.breakdown', { vehicle: vid, line: v.line.id, station: w.at, reason: ok ? undefined : (reason || 'unspecified') });
+    };
+    const pick = a => a[Math.random() * a.length | 0];
+    const chaos2 = dt => {
+      Object.keys(S.st).forEach(id => { if (S.closed[id]) { if (Math.random() < dt / 40) S.setStation(id, true); } else if (Math.random() < dt / 1200) S.setStation(id, false, pick(['power failure', 'flooding', 'security incident', 'signal failure'])); });
+      S.veh.forEach(v => { if (v.broken) { if (Math.random() < dt / 45) S.setVehicle(v.id, true); } else if (Math.random() < dt / 1200) S.setVehicle(v.id, false, pick(['engine fault', 'brake fault', 'power loss', 'signal failure'])); });
+    };
     S.step = dt => {
       S.t += dt;
+      S.veh.forEach(v => { if (v.broken) v.off -= dt; });   // a broken vehicle stands still
       if (S.chaos) {
+        chaos2(dt);
         if (Math.random() < dt / 45) { const k = Object.keys(S.eq), id = k[Math.random() * k.length | 0]; S.setEquip(id, !S.eq[id].ok); }
         if (Math.random() < dt / 60) { const v = S.veh[Math.random() * S.veh.length | 0], n = 1 + (Math.random() * v.line.doors | 0); S.setDoor(v.id, n, v.doorFault.has(n)); }
       }
       S.veh.forEach(v => {
         const w = S.where(v), key = w.state + (w.at || w.from), l = v.line;
         if (key !== v.key) {
-          if (v.key !== null) S.emit(w.state === 'dwell' ? 'vehicle.arrived' : 'vehicle.departed', { vehicle: v.id, line: l.id, station: w.at || w.from });
+          if (v.key !== null && !S.closed[w.at || w.from]) S.emit(w.state === 'dwell' ? 'vehicle.arrived' : 'vehicle.departed', { vehicle: v.id, line: l.id, station: w.at || w.from });
           v.key = key; v.warned = false;
         }
-        if (w.state === 'move' && !v.warned && w.rem <= 20) { v.warned = true; S.emit('vehicle.approaching', { vehicle: v.id, line: l.id, station: w.to, eta_s: Math.round(w.rem) }); }
+        if (w.state === 'move' && !v.broken && !v.warned && w.rem <= 20) { v.warned = true; if (!S.closed[w.to]) S.emit('vehicle.approaching', { vehicle: v.id, line: l.id, station: w.to, eta_s: Math.round(w.rem) }); }
       });
     };
     S.step(0);

@@ -21,27 +21,18 @@ Live ΟΑΣΑ data is not obtainable, so we no longer use it. There is no proxy,
 
 ## Status
 - Working simulator, data files and Doko server. Nothing here is the rider-facing app yet.
-- Tested end to end in Node: provider registers, events flow into the server, state and metrics update, REST and SSE endpoints answer, a bad ingest key is refused.
-- Sat 28/11 afternoon (claude-desktop, for Ορέστης): checked by hand in a browser and in Node 24, then fixed:
-  - **Server:** `server/data.json` held a test run's state, so a fresh checkout started with a broken Syntagma escalator and 3 jammed doors that never cleared. It is now untracked (`.gitignore`). The provider also sends what is broken with `/ingest/register`, and the server corrects whatever it remembers differently with ordinary events.
-  - **Server:** door metrics could report negative uptime; a batch with one bad event was half applied; `SIGTERM` lost the last 5 s.
-  - **Provider:** continues the server's clock after a restart, waits for the server, re-registers when the server restarted without its data file, and steps in 1 s slices.
-  - **Simulator page:** station buttons were hidden from screen readers (inside `role="img"`); keyboard focus was lost after every door or lift click; white text on the tram green and bus orange failed contrast (2.8:1), as did the yellow focus ring in light mode (1.4:1); the event feed announced every arrival to screen readers; "Neo Faliro" was cut off; the header broke on phones.
-  - **Simulator page, new:** a station picker next to the map, and a Transfers list that says when a broken lift makes a walk not step-free (the map line turns red too).
-  - Verified: keyboard only, 375 px phone width, light and dark, 60× with random faults (UI state matched the engine), Node checks for resync, restarts and metrics. Not done: automated axe-core scan, screen reader run, real phones.
+- Tested end to end in Node: provider registers, events flow into the server, state and metrics update, REST and SSE endpoints answer, a bad ingest key is refused. The browser simulator UI was written but not yet checked by hand in a browser: do that first.
 
 ## Run the server and provider
-From `doko-sim/`:
 ```
 node server/server.js                          # terminal 1: http://localhost:8080/api/v1
 node server/providers/virtual-provider.js      # terminal 2: feeds the server (SPEED=5, CHAOS=0 stops random faults)
 curl localhost:8080/api/v1/status
 curl -N "localhost:8080/api/v1/stream?station=SYN,OMO"
 ```
-Either can start first: the provider waits for the server. State is kept in `server/data.json`, which git ignores. Delete it for a clean run.
 
 ## Run the visual simulator
-From `doko-sim/`:
+Put the folder's files together, then:
 ```
 python3 -m http.server 8000
 ```
@@ -78,7 +69,7 @@ transfer = { from, to, walk_s, step_free, requires_equipment:[equipmentIds] }
 - `x,y` are schematic map units on a 900×560 canvas. `lat,lon` are approximate and only for future geolocation.
 - `shape` is the track polyline from `stations[0]` to `stations[1]`.
 - A line's cycle is `2 × (travel_s + dwell_s)`. A vehicle's phase is `(t + offset_s) mod cycle`, so positions are deterministic and need no stored state.
-- `requires_equipment` ties a step-free transfer to lifts. If any listed item is in fault, that transfer is not step-free. Routing code should check this. The server exposes it as `step_free_now`, and the simulator's station panel shows it.
+- `requires_equipment` ties a step-free transfer to lifts. If any listed item is in fault, that transfer is not step-free. Routing code should check this. The UI does not do it yet.
 
 ## Sensors and events (`sensors.json`)
 - **Equipment sensors:** 10 items (elevator, escalator, ramp_lift) with state `ok` or `fault`. Metro and suburban stations have an elevator and an escalator, tram stops a platform lift, bus stops nothing.
@@ -131,24 +122,26 @@ A back-end person can wrap this in a WebSocket or SSE endpoint to feed the real 
 - The simulator only displays what the app would send. It does not vibrate or push.
 
 ## Known issues and limits
-0. Server: state and metrics live in memory with a JSON snapshot every 5 s. Metrics and event `ts` use provider time, which runs SPEED times faster than the wall clock, so the app must not compare `ts` with `Date.now()`. No push to closed apps yet.
-1. The simulator map is a fixed 900×560 drawing. On phones it scrolls sideways inside its box; the station picker is the easier way in.
+0. Server: state and metrics live in memory with a JSON snapshot every 5 s. Metrics use provider timestamps, so a restarted virtual provider can briefly send timestamps earlier than the stored clock (delete `server/data.json` for a clean run). No push to closed apps yet.
+1. Browser UI not yet hand-tested. Check keyboard use, small screens and dark mode.
 2. Exactly 2 terminals per line. Intermediate stops need changes in `sim.js` (`where`, `xy`, `eta`).
 3. Transfers are data only. No journey planner or step-free routing yet.
 4. Time is simulated, not real. Speeds up to 60×.
 5. The station panel re-renders the arrivals list twice a second. It is separate from the buttons, so focus is not lost, but a stricter approach would update text nodes only.
 6. English UI with Greek station names. No i18n layer yet.
 7. No persistence and no user-watched rides.
+8. A broken lift is not yet checked against open transfers in the UI.
 
 ## Suggested next steps
-1. Build the rider app against `server/API.md`: SSE stream, PWA with service worker, `navigator.vibrate` on Android. Note: the repo already has a rider app in `src/doko-live/` (Python server, Greek and English, its own simulated sensors in `sensors.py`). It does not talk to this server yet, so decide as a team whether to point it here or build a new one.
-2. Add real Web Push (VAPID) to the server. Today it only streams events, so the app must be open to receive them.
-3. Add step-free routing that reads `requires_equipment` and live equipment state (the server already exposes `step_free_now` per transfer).
-4. Server hardening: auth on the read API, a real database for metrics instead of `data.json`, rate limits.
-5. Add a stop picker, favorites and watched rides to the rider app.
-6. Real Doko artwork. Keep a single `doko(mood)` function so swapping it stays a one-function change.
-7. Greek and English, a calm mode (fewer items, larger text), and a haptic-pattern customizer for deaf-blind users.
-8. Test with real deaf, hard-of-hearing and wheelchair-using riders before polishing.
+1. Open the simulator and check it by hand.
+2. Build the rider app against `server/API.md`: SSE stream, PWA with service worker, `navigator.vibrate` on Android.
+3. Add real Web Push (VAPID) to the server. Today it only streams events, so the app must be open to receive them.
+4. Add step-free routing that reads `requires_equipment` and live equipment state (the server already exposes `step_free_now` per transfer).
+5. Server hardening: auth on the read API, a real database for metrics instead of `data.json`, rate limits, provider state resync after a restart.
+6. Add a stop picker, favorites and watched rides.
+7. Real Doko artwork. Keep a single `doko(mood)` function so swapping it stays a one-function change.
+8. Greek and English, a calm mode (fewer items, larger text), and a haptic-pattern customizer for deaf-blind users.
+9. Test with real deaf, hard-of-hearing and wheelchair-using riders before polishing.
 
 ## Constraints from the original brief
 - Work through visual and movement/vibration cues, not sound.
