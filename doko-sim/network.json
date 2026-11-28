@@ -1,0 +1,36 @@
+{
+  "meta": {
+    "name": "Doko Virtual Network",
+    "version": 1,
+    "time_unit": "seconds",
+    "map_units": "schematic canvas 900x560 (x right, y down). lat/lon are approximate and only for geolocation features.",
+    "notes": "Every line has exactly 2 terminal stations; vehicles shuttle A->B->A. 'shape' is the track polyline from stations[0] to stations[1]."
+  },
+  "stations": [
+    {"id":"OMO","name":"Omonia","name_el":"Ομόνοια","mode":"metro","x":360,"y":200,"lat":37.9842,"lon":23.7281,"platforms":["Platform 1"],"lines":["M1"]},
+    {"id":"SYN","name":"Syntagma","name_el":"Σύνταγμα","mode":"metro","x":560,"y":320,"lat":37.9755,"lon":23.7348,"platforms":["Platform 1"],"lines":["M1"]},
+    {"id":"ZAP","name":"Zappeio","name_el":"Ζάππειο","mode":"tram","x":600,"y":400,"lat":37.9707,"lon":23.7370,"platforms":["Stop A"],"lines":["T1"]},
+    {"id":"FAL","name":"Neo Faliro","name_el":"Νέο Φάληρο","mode":"tram","x":830,"y":500,"lat":37.9450,"lon":23.6650,"platforms":["Stop A"],"lines":["T1"]},
+    {"id":"ANL","name":"Ano Liosia","name_el":"Άνω Λιόσια","mode":"suburban","x":80,"y":70,"lat":38.0830,"lon":23.7050,"platforms":["Platform 1","Platform 2"],"lines":["P1"]},
+    {"id":"LAR","name":"Larissis","name_el":"Λαρίσης","mode":"suburban","x":330,"y":110,"lat":37.9922,"lon":23.7211,"platforms":["Platform 1","Platform 2"],"lines":["P1"]},
+    {"id":"PAN","name":"Panepistimio","name_el":"Πανεπιστήμιο","mode":"bus","x":450,"y":160,"lat":37.9806,"lon":23.7326,"platforms":["Bay 1"],"lines":["B1"]},
+    {"id":"VOU","name":"Vouli","name_el":"Βουλή","mode":"bus","x":640,"y":270,"lat":37.9756,"lon":23.7366,"platforms":["Bay 1"],"lines":["B1"]}
+  ],
+  "lines": [
+    {"id":"M1","mode":"metro","name":"Metro M1","color":"#2B6CB0","stations":["OMO","SYN"],"shape":[[360,200],[420,270],[560,320]],"travel_s":120,"dwell_s":20,"doors":6,
+     "vehicles":[{"id":"M1-01","offset_s":0},{"id":"M1-02","offset_s":140}]},
+    {"id":"T1","mode":"tram","name":"Tram T1","color":"#6BAA1F","stations":["ZAP","FAL"],"shape":[[600,400],[700,430],[760,500],[830,500]],"travel_s":200,"dwell_s":25,"doors":4,
+     "vehicles":[{"id":"T1-01","offset_s":0},{"id":"T1-02","offset_s":225}]},
+    {"id":"P1","mode":"suburban","name":"Suburban P1","color":"#8E44AD","stations":["ANL","LAR"],"shape":[[80,70],[200,60],[330,110]],"travel_s":260,"dwell_s":30,"doors":6,
+     "vehicles":[{"id":"P1-01","offset_s":0},{"id":"P1-02","offset_s":290}]},
+    {"id":"B1","mode":"bus","name":"Bus B1","color":"#E8821E","stations":["PAN","VOU"],"shape":[[450,160],[540,190],[620,210],[640,270]],"travel_s":150,"dwell_s":15,"doors":3,
+     "vehicles":[{"id":"B1-01","offset_s":0},{"id":"B1-02","offset_s":165}]}
+  ],
+  "transfers": [
+    {"from":"OMO","to":"LAR","walk_s":120,"step_free":true,"requires_equipment":["EQ_OMO_ELV","EQ_LAR_ELV"]},
+    {"from":"OMO","to":"PAN","walk_s":90,"step_free":true,"requires_equipment":[]},
+    {"from":"SYN","to":"VOU","walk_s":75,"step_free":true,"requires_equipment":[]},
+    {"from":"SYN","to":"ZAP","walk_s":150,"step_free":true,"requires_equipment":["EQ_SYN_ELV","EQ_ZAP_LIFT"]},
+    {"from":"VOU","to":"ZAP","walk_s":180,"step_free":true,"requires_equipment":["EQ_ZAP_LIFT"]}
+  ]
+}

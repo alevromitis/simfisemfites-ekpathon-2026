@@ -1,0 +1,32 @@
+{
+  "meta": {"notes": "Theoretical sensors available on the perfect network. Sensors are always accurate and instant."},
+  "equipment_sensors": [
+    {"id":"EQ_OMO_ELV","station":"OMO","type":"elevator","label":"Elevator, street to platform"},
+    {"id":"EQ_OMO_ESC","station":"OMO","type":"escalator","label":"Escalator, street to platform"},
+    {"id":"EQ_SYN_ELV","station":"SYN","type":"elevator","label":"Elevator, street to platform"},
+    {"id":"EQ_SYN_ESC","station":"SYN","type":"escalator","label":"Escalator, street to platform"},
+    {"id":"EQ_LAR_ELV","station":"LAR","type":"elevator","label":"Elevator, hall to platforms"},
+    {"id":"EQ_LAR_ESC","station":"LAR","type":"escalator","label":"Escalator, hall to platforms"},
+    {"id":"EQ_ANL_ELV","station":"ANL","type":"elevator","label":"Elevator, hall to platforms"},
+    {"id":"EQ_ANL_ESC","station":"ANL","type":"escalator","label":"Escalator, hall to platforms"},
+    {"id":"EQ_ZAP_LIFT","station":"ZAP","type":"ramp_lift","label":"Platform lift"},
+    {"id":"EQ_FAL_LIFT","station":"FAL","type":"ramp_lift","label":"Platform lift"}
+  ],
+  "equipment_states": ["ok","fault"],
+  "door_sensors": {
+    "per_door": true,
+    "doors_per_vehicle": "see lines[].doors in network.json",
+    "door_states": ["closed","open","fault"],
+    "rule": "Doors are open only while the vehicle is dwelling at a station. A door in 'fault' is jammed and reported to riders."
+  },
+  "event_types": {
+    "vehicle.approaching":      {"severity":"info","push":true,"vibrate":[100,80,100],"text":"{vehicle} reaches {station_name} in {eta_s} s"},
+    "vehicle.arrived":          {"severity":"ok","push":true,"vibrate":[200,100,200],"text":"{vehicle} arrived at {station_name}"},
+    "vehicle.departed":         {"severity":"info","push":false,"vibrate":[],"text":"{vehicle} left {station_name}"},
+    "vehicle.door_fault":       {"severity":"warn","push":true,"vibrate":[60,40,60,40,60,40,200],"text":"Door {door} on {vehicle} is jammed"},
+    "vehicle.door_restored":    {"severity":"ok","push":true,"vibrate":[300],"text":"Door {door} on {vehicle} works again"},
+    "station.equipment_fault":  {"severity":"warn","push":true,"vibrate":[80,60,80,60,80],"text":"{label} at {station_name} is out"},
+    "station.equipment_restored":{"severity":"ok","push":true,"vibrate":[300],"text":"{label} at {station_name} works again"}
+  },
+  "event_shape": {"t":"sim seconds","type":"one of event_types","severity":"info|ok|warn","push":"bool","vibrate":"ms pattern","msg":"rendered text","vehicle":"id?","line":"id?","station":"id?","equipment":"id?","door":"1-based index?"}
+}
