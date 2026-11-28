@@ -38,8 +38,10 @@ Equipment events also carry `equipment` and `label`. Door events carry `door` (1
 ## Ingest API (for providers)
 Every call needs header `x-ingest-key`. A provider is any program that does these three things. Nothing else in the server is specific to the virtual network.
 
-1. `POST /ingest/register` with `{network, sensors, ts?}`, using the same shapes as `network.json` and `sensors.json`. `sensors` must include `equipment_sensors` and `event_types`. Call it at startup and whenever the topology changes.
-2. `POST /ingest/events` with `{events:[{type, ts, station?, vehicle?, line?, equipment?, door?, eta_s?}]}`. `type` must exist in `event_types`. The server adds severity, vibration, text and metrics, so providers stay minimal. `ts` is epoch milliseconds.
+1. `POST /ingest/register` with `{network, sensors, ts?, state?}`, using the same shapes as `network.json` and `sensors.json`. `network` must include `stations[]` and `lines[]`; `sensors` must include `equipment_sensors[]` and `event_types`. Call it at startup and whenever the topology changes.
+   - `state` is optional but recommended: `{equipment_out:[equipmentId], doors_jammed:[{vehicle, door}]}`, everything broken right now. The server compares it with what it remembers (for example from `data.json` after a restart) and corrects each difference with an ordinary `*_fault` or `*_restored` event, so metrics and listening riders stay in step.
+   - Answer: `{ok, stations, equipment, resynced}`, where `resynced` counts the correcting events.
+2. `POST /ingest/events` with `{events:[{type, ts, station?, vehicle?, line?, equipment?, door?, eta_s?}]}`. `type` must exist in `event_types`. The server adds severity, vibration, text and metrics, so providers stay minimal. `ts` is epoch milliseconds and must not go backwards: after a restart, continue from `data_as_of` in `GET /api/v1/health`. A batch is all or nothing: if one event is invalid, none is applied.
 3. `POST /ingest/snapshot` with `{ts, vehicles:[{id, line, state:'at_station'|'moving', station?, from?, to?, progress?, seconds_left?}], arrivals:{stationId:[{vehicle, line, destination, eta_s, here}]}}`. Send it every 1 to 20 s. The server stores the latest one.
 
-Errors: `{error: "..."}` with status 400 (bad data), 401 (key), 404, 409 (no provider registered yet).
+Errors: `{error: "..."}` with status 400 (bad data), 401 (key), 404, 409 (no provider registered yet; register again).

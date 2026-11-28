@@ -15,7 +15,8 @@ function index() {
   if (S.sens) S.sens.equipment_sensors.forEach(q => S.eqInfo[q.id] = q);
 }
 const save = () => { try { fs.writeFileSync(FILE, JSON.stringify({ net: S.net, sens: S.sens, eq: S.eq, doors: S.doors, events: S.events.slice(-300), seq: S.seq, clock: S.clock, metrics: S.metrics })); } catch (_) {} };
-setInterval(save, 5000); process.on('SIGINT', () => { save(); process.exit(); });
+setInterval(save, 5000);
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { save(); process.exit(); });
 
 /* ---------- helpers ---------- */
 const fail = (code, msg) => { throw Object.assign(new Error(msg), { code }); };
@@ -30,24 +31,29 @@ const match = (f, e) => (!f.station || f.station.has(e.station)) && (!f.vehicle 
 const M = (g, k) => S.metrics[g][k] || (S.metrics[g][k] = { faults: 0, repairs: 0, downMs: 0, downSince: null, since: S.clock });
 function setBad(g, k, bad, ts) {
   const m = M(g, k);
+  if (ts < m.since) m.since = ts;   // events arrive in batches after the snapshot that moved the clock; never count downtime before observation began
   if (bad) { if (m.downSince == null) { m.faults++; m.downSince = ts; } }
   else if (m.downSince != null) { m.repairs++; m.downMs += Math.max(0, ts - m.downSince); m.downSince = null; }
 }
 function report(k, m) {
   const open = m.downSince != null ? Math.max(0, S.clock - m.downSince) : 0, down = m.downMs + open, obs = Math.max(1, S.clock - m.since);
-  return { id: k, faults: m.faults, repairs: m.repairs, down_ms: down, observed_ms: obs, uptime_pct: +(100 * (1 - down / obs)).toFixed(2),
+  return { id: k, faults: m.faults, repairs: m.repairs, down_ms: down, observed_ms: obs, uptime_pct: +(100 * Math.max(0, 1 - down / obs)).toFixed(2),
     mttr_ms: m.repairs ? Math.round(m.downMs / m.repairs) : null, mtbf_ms: m.faults ? Math.round((obs - down) / m.faults) : null, down_now: m.downSince != null };
 }
 
 /* ---------- ingest ---------- */
 const clients = new Set();
+function checkEvent(raw) {
+  if (!raw || typeof raw !== 'object' || !S.sens.event_types[raw.type]) fail(400, 'unknown event type ' + (raw && raw.type));
+  if (raw.equipment !== undefined && !S.eqInfo[raw.equipment]) fail(400, 'unknown equipment ' + raw.equipment);
+}
 function ingestEvent(raw) {
-  need();
-  const T = S.sens.event_types[raw.type]; if (!T) fail(400, 'unknown event type ' + raw.type);
+  need(); checkEvent(raw);
+  const T = S.sens.event_types[raw.type];
   const ts = +raw.ts || Date.now(); S.clock = Math.max(S.clock, ts);
   const e = { id: ++S.seq, ts, type: raw.type, severity: T.severity, push: T.push, vibrate: T.vibrate };
   for (const k of ['vehicle', 'line', 'station', 'equipment', 'door', 'eta_s']) if (raw[k] !== undefined) e[k] = raw[k];
-  if (e.equipment) { const q = S.eqInfo[e.equipment]; if (!q) fail(400, 'unknown equipment ' + e.equipment); e.station = q.station; e.label = q.label; }
+  if (e.equipment) { const q = S.eqInfo[e.equipment]; e.station = q.station; e.label = q.label; }
   e.msg = T.text.replace(/\{(\w+)\}/g, (_, k) => k === 'station_name' ? ((S.st[e.station] || {}).name || '') : (e[k] !== undefined ? e[k] : ''));
   const bad = /fault$/.test(e.type), change = /_(fault|restored)$/.test(e.type);
   if (change && e.equipment) { setBad('equipment', e.equipment, bad, ts); S.eq[e.equipment] = { ok: !bad, since: ts }; }
@@ -55,6 +61,20 @@ function ingestEvent(raw) {
   S.events.push(e); if (S.events.length > 1000) S.events.shift();
   clients.forEach(c => { if (match(c, e)) c.res.write(`id: ${e.id}\nevent: doko\ndata: ${JSON.stringify(e)}\n\n`); });
   return e;
+}
+/* The provider states what is broken right now (sent with /ingest/register, e.g. after either side restarted).
+   Whatever the server remembers differently is corrected through ordinary events, so metrics and riders stay in step. */
+function resync(state, ts) {
+  const list = v => Array.isArray(v) ? v : [];
+  const out = new Set(list(state.equipment_out)), jam = new Set(list(state.doors_jammed).filter(d => d && d.vehicle).map(d => d.vehicle + '#' + d.door));
+  const lineOf = v => (S.net.lines.find(l => (l.vehicles || []).some(x => x.id === v)) || {}).id;
+  const door = (k, bad) => { const [vehicle, n] = k.split('#'); return { type: bad ? 'vehicle.door_fault' : 'vehicle.door_restored', ts, vehicle, line: lineOf(vehicle), door: +n }; };
+  const fix = [];
+  Object.keys(S.eqInfo).forEach(id => { const bad = out.has(id); if ((S.eq[id] || { ok: true }).ok === bad) fix.push({ type: bad ? 'station.equipment_fault' : 'station.equipment_restored', ts, equipment: id }); });
+  Object.keys(S.doors).forEach(k => { if (!S.doors[k].ok && !jam.has(k)) fix.push(door(k, false)); });
+  jam.forEach(k => { if (!S.doors[k] || S.doors[k].ok) fix.push(door(k, true)); });
+  const known = fix.filter(f => S.sens.event_types[f.type]);
+  known.forEach(ingestEvent); return known.length;
 }
 
 /* ---------- views ---------- */
@@ -69,12 +89,20 @@ const API = '/api/v1';
 
 route('POST', '/ingest/register', ({ body }) => {
   if (!body.network || !body.sensors) fail(400, 'body needs {network, sensors}');
+  if (!Array.isArray(body.network.stations) || !Array.isArray(body.network.lines)) fail(400, 'network needs stations[] and lines[]');
+  if (!Array.isArray(body.sensors.equipment_sensors) || !body.sensors.event_types) fail(400, 'sensors needs equipment_sensors[] and event_types');
   S.net = body.network; S.sens = body.sensors; index();
   const ts = +body.ts || Date.now(); if (!S.clock) S.clock = ts;
+  Object.keys(S.eq).forEach(k => { if (!S.eqInfo[k]) delete S.eq[k]; });   // equipment the provider no longer reports
   S.sens.equipment_sensors.forEach(q => { M('equipment', q.id); S.eq[q.id] = S.eq[q.id] || { ok: true, since: ts }; });
-  save(); return { ok: true, stations: S.net.stations.length, equipment: S.sens.equipment_sensors.length };
+  const resynced = body.state ? resync(body.state, Math.max(ts, S.clock)) : 0;
+  save(); return { ok: true, stations: S.net.stations.length, equipment: S.sens.equipment_sensors.length, resynced };
 });
-route('POST', '/ingest/events', ({ body }) => { const list = Array.isArray(body.events) ? body.events : [body]; return { ok: true, accepted: list.map(ingestEvent).length }; });
+route('POST', '/ingest/events', ({ body }) => {
+  need(); const list = Array.isArray(body.events) ? body.events : [body];
+  list.forEach(checkEvent);   // all or nothing: a bad event must not leave half a batch applied
+  return { ok: true, accepted: list.map(ingestEvent).length };
+});
 route('POST', '/ingest/snapshot', ({ body }) => {
   need(); const ts = +body.ts || Date.now(); S.clock = Math.max(S.clock, ts); S.snapTs = ts;
   S.vehicles = {}; (body.vehicles || []).forEach(v => S.vehicles[v.id] = v); S.arrivals = body.arrivals || {}; return { ok: true };
