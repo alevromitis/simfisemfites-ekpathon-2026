@@ -1,7 +1,7 @@
 # Doko review against the event sources (29/11, 01:30)
 
 Reviewed: `doko-pitch.pptx` (commit 6fbd6b6, Evan's draft), the React rider app (`App.tsx`, 8cdaa19) and the docs on `main`.
-Not yet reviewed: the laptop's work that landed afterwards in 19fb141 (`src/doko-live/*`, `docs/doko-frontend-comparison.md`).
+Later additions (19fb141 and the trip planner) are covered in "Update 01:30" below.
 
 Sources:
 1. Mentors' ideas sheet, "EKPAthon 2026 - Λύσεις Μεντόρων"
@@ -72,7 +72,25 @@ Doko fits the sub-theme **Μετακίνηση & Πλοήγηση**, which has t
 - **Smart Campus Navigation (Velissaropoulou):** live temporary barriers (a broken lift), a **report → forward to the responsible party → track until closed** loop, and a **Call for Help** button. Doko covers the live barrier. Rider reports exist only in `src/doko-live`, not in the React app or the deck. A help button is the same gap as 112 above.
 - **One accessible journey (Ζέρη):** a continuous accessibility chain from the station to the inside of a place. Doko covers the information link of that chain. Call it that, without claiming more.
 
+## Update 01:30: 19fb141 and the trip planner
+
+Reviewed the laptop's 19fb141 (`src/doko-live` sim station view, `docs/doko-frontend-comparison.md`) and the trip-planner session's work, which is **uncommitted** (`TripPlanner.tsx`, `MapView.tsx`, `planner.ts`, `geo.ts`, changes to `App.tsx`, `index.css` and `README.md`). Findings are from reading the code and docs. I didn't run the app.
+
+**Matches the sources well**
+- **The accessibility chain (Velissaropoulou, slides 16–17 and 23; Ζέρη's "One accessible journey").** The planner warns when a lift fault, closure or breakdown breaks the rider's usual route, and suggests another one. This is the "weak link breaks the chain" example made into a feature, and it answers Smart Campus's "alternative route when there's an obstacle". Use this sentence in Q&A.
+- **Think of ALL potential users (slide 23).** "I need step-free routes" extends Doko from deaf riders to wheelchair users, people with prams and older riders, which is universal design. Keep the pitch centred on deaf riders and present this as one more audience, not a change of topic.
+- **Map accessibility (Microsoft and WCAG).** The map is one labelled region whose drawn layers are hidden from screen readers, and every station, step and warning is also in a list. Pins use "!" and text, not color alone. The steps list names each line, so line colors aren't the only cue.
+- **Demo faults** ("Demo: pretend a lift is out…") run only on the device. They give the pitch a safe live demo without touching the public network.
+- **19fb141 documents** a real Orca screen-reader pass with Greek speech and the fixes for the earlier walkthrough. This is the evidence behind slide 6, and it fits the "δεν δηλώνουμε πιστοποίηση" tone.
+
+**Gaps**
+1. **The interface is English only.** `App.tsx` and the planner have English strings, and only announcements can be switched to Greek (with `lang="el"`). Slide 6 says "Ελληνικά και αγγλικά" under 3.1.1, which reads as if the whole app is bilingual. Either reword it to "ανακοινώσεις σε ελληνικά και αγγλικά", or say in the pitch that the interface translation is the next step. Judges and riders are Greek.
+2. **Still no help page and no text route to 112** (`App.tsx` has neither). The planner adds instructions inline, but the workshop's "even in the instructions" point and the mentors' "Call for Help" stay open.
+3. **Reporting and follow-up (Smart Campus):** still only in `src/doko-live`, not in the React app.
+4. **Privacy wording:** "Doko uses your location only when you ask, and only on this device" is true for location. Address searches, however, are sent to OpenStreetMap (Nominatim), and "Walking directions" or "Compare with Google Maps" send both points to Google. The README says so, but the screen doesn't. Add one line under the search box.
+5. **Deploy:** the public stack needs the 4 new files, and if Caddy sets a CSP, it must allow `tile.openstreetmap.org` and `nominatim.openstreetmap.org` (the trip-planner session's own note). Commit the planner before the submission tag, or the demo won't match the repo.
+6. **The deck doesn't mention the planner.** If it ships, one line on slide 4 or 5 ("ειδοποίηση αν χαλάσει η διαδρομή σου") is enough. A new slide would break the 3-minute limit.
+
 ## Not yet covered
 
-- The laptop's commit 19fb141 (`src/doko-live/*`, `docs/doko-frontend-comparison.md`) and the trip-planner work in progress on `App.tsx`.
 - PowerPoint's own Accessibility Checker and a screen-reader pass over the deck, which need PowerPoint.
