@@ -5,7 +5,7 @@ The theme is *Innovation in Digital Accessibility Technologies for People with D
 
 ## Doko quick setup
 
-Doko shows simulated Athens transit arrivals, station announcements, and the status of lifts and escalators. Riders can watch a vehicle at a chosen station and get visual and optional vibration alerts as it approaches and arrives.
+Doko shows simulated Athens transit arrivals, station announcements, accessible walking transfers, and vehicle and station disruptions. Riders can watch a vehicle for approach and arrival alerts, or watch a station for closures and changes to lifts and escalators. Alerts appear on screen and can also vibrate on supported devices.
 
 Install Node.js 22.12 or newer and npm. Run `npm ci` once from the repository root. Then run these commands in three terminals from that same folder.
 

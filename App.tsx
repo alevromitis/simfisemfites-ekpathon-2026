@@ -95,21 +95,28 @@ type Station = {
   accessible: boolean
 }
 type Vehicle = { id: string; line: string; broken: boolean }
+type Transfer = { from: string; to: string; walk_s: number; usable_now: boolean; step_free_now: boolean }
+type Disruptions = {
+  vehicles_broken: { vehicle: string; line: string; reason: string | null }[]
+  doors_jammed: { vehicle: string; door: number }[]
+}
 type StationDetails = Station & {
   equipment: { id: string; label: string; ok: boolean }[]
   messages: { key: string; text: string; text_el?: string; severity: string; platform?: string }[]
   arrivals: { vehicle: string; line: string; destination: string | null; eta_s: number; here: boolean }[]
 }
-type ArrivalEvent = {
+type RiderEvent = {
   valid_until?: number
-  type: 'vehicle.approaching' | 'vehicle.arrived'
   msg: string
   push: boolean
   vibrate: number[]
 }
+type StreamEvent = RiderEvent & { type: string }
+type Snapshot = { timestamp: number; changedAt: number; clock: number; connected: boolean }
 
 const api = (import.meta.env.VITE_DOKO_URL || 'http://localhost:8080').replace(/\/+$/, '') + '/api/v1'
-const staleAfter = 5000
+// Providers can publish snapshots up to 20 seconds apart.
+const staleAfter = 23000
 const feedStatus = {
   connecting: 'Connecting to the simulator…',
   waiting: 'Waiting for a provider to register.',
@@ -124,12 +131,41 @@ async function read<T>(path: string, signal: AbortSignal): Promise<T> {
   return response.json()
 }
 
+function isFresh(snapshot: Snapshot) {
+  return snapshot.connected && performance.now() - snapshot.changedAt < staleAfter
+}
+
+function subscribe(params: URLSearchParams, receive: (event: StreamEvent) => void, onConnection?: (ready: boolean) => void) {
+  let stream: EventSource
+  let retry: number
+
+  function connect() {
+    // Start a fresh stream after a disconnect so missed alerts are not replayed.
+    stream = new EventSource(api + '/stream?' + params)
+    stream.onopen = () => onConnection?.(true)
+    stream.onerror = () => {
+      stream.close()
+      onConnection?.(false)
+      retry = window.setTimeout(connect, 2000)
+    }
+    stream.addEventListener('doko', (message: MessageEvent<string>) => receive(JSON.parse(message.data)))
+  }
+
+  connect()
+  return () => {
+    stream.close()
+    window.clearTimeout(retry)
+  }
+}
+
 function useNetwork(stationId: string) {
   const [stations, setStations] = useState<Station[]>([])
   const [vehicles, setVehicles] = useState<Vehicle[]>([])
   const [details, setDetails] = useState<StationDetails | null>(null)
+  const [transfers, setTransfers] = useState<Transfer[]>([])
+  const [disruptions, setDisruptions] = useState<Disruptions | null>(null)
   const [status, setStatus] = useState<keyof typeof feedStatus>('connecting')
-  const snapshot = useRef({ timestamp: 0, changedAt: -Infinity, clock: 0, connected: false })
+  const snapshot = useRef<Snapshot>({ timestamp: 0, changedAt: -Infinity, clock: 0, connected: false })
 
   useEffect(() => {
     let stopped = false
@@ -154,21 +190,28 @@ function useNetwork(stationId: string) {
           setStations([])
           setVehicles([])
           setDetails(null)
+          setTransfers([])
+          setDisruptions(null)
           setStatus('waiting')
           return
         }
 
-        const [stationList, vehicleList, station] = await Promise.all([
+        const [stationList, vehicleList, transferList, currentDisruptions] = await Promise.all([
           read<Station[]>('/stations', signal),
           read<Vehicle[]>('/vehicles', signal),
-          stationId ? read<StationDetails>('/stations/' + encodeURIComponent(stationId), signal) : null,
+          read<Transfer[]>('/transfers', signal),
+          read<Disruptions>('/status', signal),
         ])
+        const station = stationList.some(item => item.id === stationId)
+          ? await read<StationDetails>('/stations/' + encodeURIComponent(stationId), signal) : null
         if (stopped) return
         snapshot.current.connected = true
         setStations(stationList)
         setVehicles(vehicleList)
         setDetails(station)
-        setStatus(performance.now() - changedAt < staleAfter ? 'current' : 'stale')
+        setTransfers(transferList)
+        setDisruptions(currentDisruptions)
+        setStatus(isFresh(snapshot.current) ? 'current' : 'stale')
       } catch {
         if (stopped) return
         snapshot.current.connected = false
@@ -187,7 +230,7 @@ function useNetwork(stationId: string) {
     }
   }, [stationId])
 
-  return { stations, vehicles, details, status, snapshot }
+  return { stations, vehicles, details, transfers, disruptions, status, snapshot }
 }
 
 export default function App() {
@@ -198,12 +241,17 @@ export default function App() {
   const [stationId, setStationId] = useState('')
   const [vehicleId, setVehicleId] = useState('')
   const [monitoring, setMonitoring] = useState(false)
+  const [watchStation, setWatchStation] = useState(false)
+  const [stationStreamReady, setStationStreamReady] = useState(false)
   const [streamReady, setStreamReady] = useState(false)
   const [notice, setNotice] = useState('')
   const main = useRef<HTMLElement>(null)
-  const { stations, vehicles, details, status, snapshot } = useNetwork(stationId)
+  const vibrationEnabled = useRef(false)
+  const { stations, vehicles, details, transfers, disruptions, status, snapshot } = useNetwork(stationId)
   const station = details?.id === stationId ? details : null
   const fresh = status === 'current'
+  const stationTransfers = transfers.filter(transfer => transfer.from === stationId || transfer.to === stationId)
+  const stationName = (id: string) => stations.find(item => item.id === id)?.name ?? id
   const matchingVehicles = vehicles.filter(vehicle =>
     !vehicle.broken && station?.lines.includes(vehicle.line))
 
@@ -213,42 +261,60 @@ export default function App() {
   }, [dark, largeText])
 
   useEffect(() => {
+    vibrationEnabled.current = vibration
+  }, [vibration])
+
+  useEffect(() => {
     if (!monitoring) return
-    const params = new URLSearchParams({
-      station: stationId, vehicle: vehicleId, type: 'vehicle.approaching,vehicle.arrived',
-    })
-    let stream: EventSource
-    let retry: number
+    const target = new URLSearchParams({ station: stationId, vehicle: vehicleId })
+    const controller = new AbortController()
+    let warned = false
+    let arrived = false
 
-    function openStream() {
-      // A new connection starts with live events, including after a disconnect.
-      stream = new EventSource(api + '/stream?' + params)
-      stream.onopen = () => setStreamReady(true)
-      stream.onerror = () => {
-        stream.close()
+    function receive(event: RiderEvent, approach: boolean) {
+      const latest = snapshot.current
+      if (arrived || !isFresh(latest)) return
+      if (event.valid_until !== undefined && event.valid_until <= latest.clock) return
+      if (approach && warned) return
+      warned = true
+      setNotice(event.msg)
+      if (vibrationEnabled.current && event.push) navigator.vibrate?.(event.vibrate)
+      if (!approach) {
+        arrived = true
+        setMonitoring(false)
         setStreamReady(false)
-        retry = window.setTimeout(openStream, 2000)
       }
-      stream.addEventListener('doko', (message: MessageEvent<string>) => {
-        const event: ArrivalEvent = JSON.parse(message.data)
-        const latest = snapshot.current
-        if (!latest.connected || performance.now() - latest.changedAt >= staleAfter) return
-        if (event.valid_until !== undefined && event.valid_until <= latest.clock) return
-        setNotice(event.msg)
-        if (vibration && event.push) navigator.vibrate?.(event.vibrate)
-        if (event.type === 'vehicle.arrived') {
-          setMonitoring(false)
-          setStreamReady(false)
-        }
-      })
     }
 
-    openStream()
+    const params = new URLSearchParams(target)
+    params.set('type', 'vehicle.approaching,vehicle.arrived')
+    const close = subscribe(params, event => receive(event, event.type === 'vehicle.approaching'), ready => {
+      setStreamReady(ready)
+      if (ready && !warned) {
+        void read<{ approaching: RiderEvent[] }>('/approaching?' + target, controller.signal)
+          .then(({ approaching }) => {
+            if (!controller.signal.aborted && approaching[0]) receive(approaching[0], true)
+          })
+          .catch(() => { /* live events can still deliver alerts */ })
+      }
+    })
     return () => {
-      stream.close()
-      window.clearTimeout(retry)
+      controller.abort()
+      close()
     }
-  }, [monitoring, stationId, vehicleId, snapshot, vibration])
+  }, [monitoring, stationId, vehicleId, snapshot])
+
+  useEffect(() => {
+    if (!watchStation) return
+    return subscribe(new URLSearchParams({
+      station: stationId,
+      type: 'station.equipment_fault,station.equipment_restored,station.closed,station.reopened',
+    }), event => {
+      if (!isFresh(snapshot.current)) return
+      setNotice(event.msg)
+      if (vibrationEnabled.current && event.push) navigator.vibrate?.(event.vibrate)
+    }, setStationStreamReady)
+  }, [watchStation, stationId, snapshot])
 
   function go(next: View) {
     setView(next)
@@ -265,6 +331,8 @@ export default function App() {
   function selectStation(id: string) {
     stopMonitoring()
     setVehicleId('')
+    setWatchStation(false)
+    setStationStreamReady(false)
     setStationId(id)
     if (view !== 'home') go('home')
   }
@@ -302,14 +370,15 @@ export default function App() {
               <option value="">Select a station</option>
               {stations.map(item => <option key={item.id} value={item.id}>{item.name} · {item.lines.join(', ')}</option>)}
             </select>
-            {stationId && !station && <p>Waiting for station details…</p>}
+            {stationId && !station && <p>{stations.some(item => item.id === stationId)
+              ? 'Waiting for station details…' : 'This station is currently unavailable.'}</p>}
             {station && <>
               <h3>Arrivals at {station.name}</h3>
               {!fresh ? <p>Waiting for current arrivals.</p> : station.arrivals.length ? (
                 <ul className="data-list">{station.arrivals.map(arrival => (
                   <li key={arrival.vehicle}>
                     <b>{arrival.line} · {arrival.vehicle}</b>
-                    {arrival.destination && <span>Towards {stations.find(item => item.id === arrival.destination)?.name ?? arrival.destination}</span>}
+                    {arrival.destination && <span>Towards {stationName(arrival.destination)}</span>}
                     <span>{arrival.here ? 'At the station' : `${arrival.eta_s} s (simulator time)`}</span>
                   </li>
                 ))}</ul>
@@ -351,11 +420,34 @@ export default function App() {
               {station.equipment.length ? <ul className="data-list">{station.equipment.map(item => (
                 <li key={item.id}><b>{item.label}</b><Status kind={item.ok ? 'ok' : 'warning'}>{item.ok ? 'Working' : 'Out of service'}</Status></li>
               ))}</ul> : <p>The provider lists no equipment at this station.</p>}
+              <button className="button full" type="button" disabled={!fresh && !watchStation}
+                onClick={() => {
+                  if (watchStation) setStationStreamReady(false)
+                  setWatchStation(!watchStation)
+                }}>
+                <Icon name="bell" size={20} />{watchStation ? 'Stop station alerts' : 'Watch station disruptions'}
+              </button>
+              {watchStation && <p role="status">{fresh && stationStreamReady
+                ? 'Watching for station closures and equipment changes.' : 'Waiting for the station alert connection.'}</p>}
+            </section>
+            <section className="section-block" aria-labelledby="transfers-title">
+              <h2 id="transfers-title">Walking transfers</h2>
+              {!fresh ? <p>Waiting for current transfer status.</p> : stationTransfers.length ? (
+                <ul className="data-list">{stationTransfers.map(transfer => (
+                  <li key={transfer.from + ':' + transfer.to}>
+                    <b>{stationName(transfer.from === stationId ? transfer.to : transfer.from)}</b>
+                    {transfer.usable_now && <span>{Math.ceil(transfer.walk_s / 60)} min walk</span>}
+                    <Status kind={transfer.step_free_now ? 'ok' : 'warning'}>{!transfer.usable_now
+                      ? 'Transfer unavailable' : transfer.step_free_now ? 'Step-free transfer' : 'Step-free transfer unavailable'}</Status>
+                  </li>
+                ))}</ul>
+              ) : <p>No walking transfers listed.</p>}
             </section>
           </>}
         </>}
 
-        {view === 'status' && (
+        {view === 'status' && <>
+          {!fresh && stations.length > 0 && <p>Last reported station status.</p>}
           <ul className="data-list">{stations.map(item => (
             <li key={item.id}>
               <button className="station-link" type="button" onClick={() => selectStation(item.id)}>{item.name}</button>
@@ -365,7 +457,22 @@ export default function App() {
               </Status>
             </li>
           ))}</ul>
-        )}
+          <section className="section-block" aria-labelledby="disruptions-title">
+            <h2 id="disruptions-title">Vehicle disruptions</h2>
+            {!fresh || !disruptions ? <p>Waiting for current vehicle status.</p>
+              : disruptions.vehicles_broken.length || disruptions.doors_jammed.length ? (
+                <ul className="data-list">
+                  {disruptions.vehicles_broken.map(item => (
+                    <li key={item.vehicle}><b>{item.line} · {item.vehicle}</b>
+                      <Status kind="warning">Out of service</Status>{item.reason && <span>{item.reason}</span>}</li>
+                  ))}
+                  {disruptions.doors_jammed.map(item => (
+                    <li key={item.vehicle + ':' + item.door}><b>{item.vehicle}</b><Status kind="warning">Door {item.door} jammed</Status></li>
+                  ))}
+                </ul>
+              ) : <p>No vehicle disruptions reported.</p>}
+          </section>
+        </>}
 
         {view === 'settings' && (
           <section className="settings-section">
