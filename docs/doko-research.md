@@ -1,6 +1,6 @@
 # Doko: research
 
-Research for **Doko**, the Athens public-transport helper described in [HANDOFF.md](../HANDOFF.md). It's for deaf and hard-of-hearing riders first (visual and vibration alerts) and riders who need working lifts second. Researched Fri 27/11, 20:25–20:45, with a second pass on competitors at 22:50–23:15. Everything marked "tested" was checked live then. A third pass on Sat 28/11, 22:30–23:00, checked the accessibility workshop deck's checklist and references: see [Workshop checklist (slide 23)](#workshop-checklist-slide-23).
+Research for **Doko**, the Athens public-transport helper described in [HANDOFF.md](../doko-sim/HANDOFF.md). It's for deaf and hard-of-hearing riders first (visual and vibration alerts) and riders who need working lifts second. Researched Fri 27/11, 20:25–20:45, with a second pass on competitors at 22:50–23:15. Everything marked "tested" was checked live then. A third pass on Sat 28/11, 22:30–23:00, checked the accessibility workshop deck's checklist and references: see [Workshop checklist (slide 23)](#workshop-checklist-slide-23).
 
 ## Verdict
 

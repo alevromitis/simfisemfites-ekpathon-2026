@@ -29,7 +29,7 @@ Install Node.js 22.12 or newer and npm. Run `npm ci` once from the repository ro
 
 Open [Doko](http://localhost:5173/). Choose **Syntagma**, select **M1-01** or **M1-02**, and start arrival alerts. Keep Doko open to receive them. Press **Ctrl+C** in each terminal to stop the demo.
 
-The frontend reads `/api/v1` from `http://localhost:8080` by default. Set `VITE_DOKO_URL` to the backend origin before starting Vite or running `npm run build` if you use a different address. See the [backend API guide](doko-sim/server/API.md).
+The frontend reads `/api/v1` from `http://localhost:8080` by default. Set `VITE_DOKO_URL` to the backend origin before starting Vite or running `npm run build` if you use a different address. See the [backend API guide](doko-sim/API.md) and the [simulator handoff](doko-sim/HANDOFF.md).
 
 The [earlier Python demo](src/doko-live/README.md) and [mobile prototype](mobile/README.md) have their own setup instructions.
 
@@ -65,11 +65,23 @@ See the [frontend comparison and accessibility checks](docs/doko-frontend-compar
 ## Repository layout
 
 ```
-docs/        idea, research, mentoring notes, contributions, AI-tools declaration, submission checklist
-pitch/       pitch deck (organizers' template) and speaker notes
-demo/        demo video and screenshots
-src/         source code (structure decided once the idea and stack are fixed)
+App.tsx, main.tsx, index.*   React rider app (Vite): the main demo, run with `npm run dev`
+doko-sim/                    simulator engine, Node backend (REST + SSE) and virtual provider
+src/doko-live/               earlier Python rider app, with a live ΟΑΣΑ proxy and a --demo mode
+mobile/                      Capacitor wrapper that builds src/doko-live/static as a phone app
+docs/                        research, accessibility checks, mentoring, contributions, AI-tools declaration
+docs/archive/                idea selection, scrapped-idea research and the first prototype (doko.html)
+pitch/                       pitch deck (organizers' template) and speaker notes
+demo/                        demo video link and screenshots
 ```
+
+Key documents:
+
+- [Doko research](docs/doko-research.md): the problem, existing solutions, laws and the business case
+- [Simulated sensors](docs/doko-sensors.md) and [rider reports](docs/doko-crowdsourcing.md): where Doko's data comes from
+- [Frontend comparison and accessibility checks](docs/doko-frontend-comparison.md) and [frontend basis in the accessibility workshop](docs/frontend-deck-basis.md)
+- [Backend API](doko-sim/API.md) and [simulator handoff](doko-sim/HANDOFF.md)
+- [Submission checklist](docs/submission-checklist.md), [contributions](docs/team.md) and [AI tools declaration](docs/ai-tools.md)
 
 ## Deliverables
 
@@ -77,6 +89,6 @@ Reply to the organizers' email before Sun 29/11 13:30. The checklist is in [docs
 
 1. The pitch deck, made accessible itself → `pitch/`
 2. What each member did → [docs/team.md](docs/team.md)
-3. The source code (this repo) and an executable → `src/`, plus a GitHub release
+3. The source code (this repo) and an executable → see Doko quick setup above, plus a GitHub release
 4. A demo video → `demo/`
 5. The AI tools and libraries used → [docs/ai-tools.md](docs/ai-tools.md)

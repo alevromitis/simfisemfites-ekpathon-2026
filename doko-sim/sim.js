@@ -23,7 +23,7 @@
       S.subs.forEach(fn => fn(e)); return e;
     };
     /* Station display/announcement messages about vehicles, built from sensors.json message_templates.
-     Each one is a station.message event; the server keeps the active ones (see server/API.md). */
+     Each one is a station.message event; the server keeps the active ones (see API.md). */
   S.say = (name, st, v, x) => {
     const T = S.tpl[name], s = S.st[st], l = v.line, di = l.stations.indexOf(st);
     if (!T || !s || di < 0 || !S.types['station.message']) return;

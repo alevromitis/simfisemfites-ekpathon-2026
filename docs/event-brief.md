@@ -145,7 +145,7 @@ Practical notes:
 - **Live captions (Evenly):** a QR code on site gives live Greek and English captions. You can ask for captions during mentoring too.
 - **Discord:** https://discord.gg/8RgdNCm3. Final-submission details were to be announced there. See the Discord section below.
 - **Protecting the idea:** the ideas belong to the teams. Optional paid timestamping: [ΟΠΙ](https://opi.gr/xronosimansi/) or [timestamp.gr](https://www.timestamp.gr/). Our public git history already gives a free, rough timestamp.
-- **Existing tools:** [ATHENA](https://athena.uoa.gr/) lists free desktop assistive software. [mATHENA](https://mobileathena.uoa.gr/) lists **644** free mobile assistive apps in 49 categories, run by the ΕΚΠΑ Speech and Accessibility Lab. Check every idea against them; see [research.md](research.md).
+- **Existing tools:** [ATHENA](https://athena.uoa.gr/) lists free desktop assistive software. [mATHENA](https://mobileathena.uoa.gr/) lists **644** free mobile assistive apps in 49 categories, run by the ΕΚΠΑ Speech and Accessibility Lab. Check every idea against them; see [research.md](archive/research.md).
 
 ## Discord (checked Fri 27/11, 20:00)
 

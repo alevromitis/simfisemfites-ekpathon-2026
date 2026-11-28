@@ -1,6 +1,6 @@
 # Research
 
-Supports the **usefulness** (35%) and **originality** (30%) scores, and the market and business-model slides. Event facts (judges, mentors, sponsors, template) are in [event-brief.md](event-brief.md).
+Supports the **usefulness** (35%) and **originality** (30%) scores, and the market and business-model slides. Event facts (judges, mentors, sponsors, template) are in [event-brief.md](../event-brief.md).
 
 Researched on 27/11. "Verify" marks a claim we haven't confirmed first-hand yet.
 

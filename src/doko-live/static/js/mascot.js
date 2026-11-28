@@ -1,4 +1,4 @@
-// Doko, the placeholder mascot (same art as src/doko.html). Always decorative: aria-hidden.
+// Doko, the placeholder mascot (same art as docs/archive/doko.html). Always decorative: aria-hidden.
 const INK = '#14213D';
 
 export function dokoSvg(mood = 'happy') {

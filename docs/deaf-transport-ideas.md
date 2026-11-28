@@ -1,6 +1,6 @@
 # Transport ideas for deaf riders
 
-More ideas for **Doko** (see [HANDOFF.md](../HANDOFF.md) and [doko-research.md](doko-research.md)), plus some bigger ones for "what's next". The brief was to find ideas that few or no other projects cover. Researched Fri 27/11, 22:00–22:30.
+More ideas for **Doko** (see [HANDOFF.md](../doko-sim/HANDOFF.md) and [doko-research.md](doko-research.md)), plus some bigger ones for "what's next". The brief was to find ideas that few or no other projects cover. Researched Fri 27/11, 22:00–22:30.
 
 **How originality was checked:** about 20 web searches in English and Greek. "Nothing found" means those searches found nothing. It does not prove nobody has built it. Before pitching, ask a mentor who knows the field "does this already exist?" (the [event brief](event-brief.md) suggests Πίνο, co-author of the mATHENA catalogue).
 
@@ -166,7 +166,7 @@ These don't use the ΟΑΣΑ API, which the original brief requires, so they fit
 ### 13. Greek Sign Language notices from clips of a real signer
 
 - **What it does:** short clips recorded by a native signer are composed into templates ("line 2 · Σύνταγμα · closed · until · 18:00").
-- **What exists:** signing avatars, such as Trainslate for Swiss rail ([University of Zurich](https://cl.uzh.ch/en/research-groups/accessibility/projects/past-projects/signlang.html)) and Sydney Trains with QUT ([QUT](https://qut.edu.au/news/realfocus/for-deaf-people-train-travel-can-be-a-gamble.-but-an-ai-powered-auslan-avatar-can-help)). [idea.md](idea.md) notes that the Deaf community often dislikes avatars, so clips of a real person would be different.
+- **What exists:** signing avatars, such as Trainslate for Swiss rail ([University of Zurich](https://cl.uzh.ch/en/research-groups/accessibility/projects/past-projects/signlang.html)) and Sydney Trains with QUT ([QUT](https://qut.edu.au/news/realfocus/for-deaf-people-train-travel-can-be-a-gamble.-but-an-ai-powered-auslan-avatar-can-help)). [idea.md](archive/idea.md) notes that the Deaf community often dislikes avatars, so clips of a real person would be different.
 - **Blocker:** needs a signer partner. Not doable by Sunday.
 
 ## Already well covered: skip

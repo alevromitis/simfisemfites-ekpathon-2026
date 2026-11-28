@@ -1,6 +1,6 @@
 # doko-sim chaos test: what breaks, and for whom
 
-Sat 28/11, about 16:00–16:30, by claude-desktop for Ορέστης. We ran fault-injection ("chaos engineering") experiments against [doko-sim](../doko-sim/server/HANDOFF.md) at commit `9588e22`.
+Sat 28/11, about 16:00–16:30, by claude-desktop for Ορέστης. We ran fault-injection ("chaos engineering") experiments against [doko-sim](../doko-sim/HANDOFF.md) at commit `9588e22`.
 - **Nothing in doko-sim was changed.** The real server and the real virtual provider ran unmodified under Node 24, at `SPEED=10` and `CHAOS=0`, while a test harness broke things around them.
 - Every "measured" item below comes from those runs. Items marked "platform behaviour" or "estimate" were not tested.
 

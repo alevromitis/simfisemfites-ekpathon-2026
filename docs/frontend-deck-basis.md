@@ -10,7 +10,7 @@ Slide numbers are the deck's own. The deck itself is not in the repo.
 - **Rider-facing pages:** the main app (`index.html`), the offline metro finder (`metro.html`, which is the phone app's front door) and the old `doko-lite.html`.
 - **Not touched:**
   - `doko-sim/index.html`, the presenter's simulator, which is not a rider page;
-  - `src/doko.html`, the superseded prototype;
+  - `docs/archive/doko.html`, the superseded prototype;
   - the server.
 
 ## What the deck asks, and what changed
