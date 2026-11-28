@@ -1,14 +1,18 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   clockTime, createProviderClock, disablePush, needsHomeScreen, notificationState, readSaved, requestNotifications,
   showSystemNotification, syncPush, useWakeLock, writeSaved, type ProviderClock, type PushState, type PushWatch,
 } from './alerts'
+import type { Place } from './geo'
+import { normalDay, Planner, planTrip, withDemoFaults, type Issue, type LiveState, type Route, type Topology } from './planner'
+import { LazyMap, mapLines, mapStations, NearbyStations, TripPlannerView } from './TripPlanner'
 
-type View = 'home' | 'status' | 'alerts' | 'settings'
+type View = 'home' | 'plan' | 'status' | 'alerts' | 'settings'
 type Language = 'en' | 'el'
 
 const titles: Record<View, string> = {
   home: 'Station board',
+  plan: 'Plan a trip',
   status: 'Station status',
   alerts: 'Alerts',
   settings: 'Access settings',
@@ -46,13 +50,14 @@ function Icon({
   name,
   size = 24,
 }: {
-  name: 'bell' | 'home' | 'map' | 'moon' | 'settings' | 'sun'
+  name: 'bell' | 'home' | 'map' | 'moon' | 'route' | 'settings' | 'sun'
   size?: number
 }) {
   const paths: Record<string, ReactNode> = {
     bell: <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4" />,
     home: <path d="m3 11 9-8 9 8v10h-6v-6H9v6H3V11Z" />,
     map: <path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Zm6-3v15m6-12v15" />,
+    route: <path d="M6 21v-9a5 5 0 0 1 5-5h8m-4-4 4 4-4 4M6 3v4" />,
     moon: <path d="M20 15a8 8 0 0 1-11-11 9 9 0 1 0 11 11Z" />,
     settings: (
       <>
@@ -127,6 +132,9 @@ type Transfer = { from: string; to: string; walk_s: number; usable_now: boolean;
 type Disruptions = {
   vehicles_broken: { vehicle: string; line: string; reason: string | null }[]
   doors_jammed: { vehicle: string; door: number }[]
+  // Older saved boards may lack these two.
+  stations_closed?: { id: string; reason: string | null }[]
+  equipment_out?: { id: string }[]
 }
 type StationDetails = Station & {
   equipment: { id: string; label: string; ok: boolean }[]
@@ -160,6 +168,7 @@ type Preferences = {
   announcementLanguage: Language
   systemNotifications: boolean
   keepScreenOn: boolean
+  stepFree: boolean
 }
 type Board = {
   stations: Station[]
@@ -181,6 +190,7 @@ function loadPreferences(): Preferences {
     announcementLanguage: navigator.language.toLowerCase().startsWith('el') ? 'el' : 'en',
     systemNotifications: false,
     keepScreenOn: false,
+    stepFree: false,
   }
   try {
     const saved: Partial<Preferences> | null = JSON.parse(localStorage.getItem('doko.preferences') ?? 'null')
@@ -193,6 +203,7 @@ function loadPreferences(): Preferences {
       // Permission can be withdrawn in the browser settings between visits.
       systemNotifications: saved?.systemNotifications === true && notificationState() === 'granted',
       keepScreenOn: saved?.keepScreenOn === true,
+      stepFree: saved?.stepFree === true,
     }
   } catch {
     return defaults
@@ -215,6 +226,16 @@ function loadBoard(): SavedBoard | null {
     events: Number(saved.events) || 0,
   }
 }
+
+// The network's stations, lines, transfers and lifts change rarely, so the last copy is kept for offline planning.
+function loadTopology(): Topology | null {
+  const saved = readSaved('doko.network') as Partial<Topology> | null
+  return saved && Array.isArray(saved.stations) && Array.isArray(saved.lines) && Array.isArray(saved.transfers)
+    && Array.isArray(saved.equipment) ? saved as Topology : null
+}
+
+// A trip alert vibrates like a station equipment fault (doko-sim/sensors.json).
+const tripPattern = [80, 60, 80, 60, 80]
 
 // Same tags as the service worker (public/sw.js), so a page notification and a push notification for one
 // event replace each other instead of stacking.
@@ -566,6 +587,40 @@ export default function App() {
         : 'Waiting for the live alert connection.'
   const wakeLock = useWakeLock(preferences.keepScreenOn && (monitoring || watchStation))
 
+  // Trip planning: the network map, what is wrong on it now (plus any demo faults), and the rider's trip.
+  const [topology, setTopology] = useState(loadTopology)
+  const [topologyAttempt, setTopologyAttempt] = useState(0)
+  const topologyLoaded = useRef(false)
+  const [demoFaults, setDemoFaults] = useState<{ equipment: string[]; closed: string[] }>({ equipment: [], closed: [] })
+  const [trip, setTrip] = useState<{ from: Place; to: Place } | null>(null)
+  const [planStart, setPlanStart] = useState<Place | null>(null)
+  const [followed, setFollowed] = useState<Route | null>(null)
+  const followedIssues = useRef<Map<string, Issue> | null>(null)
+  const planner = useMemo(() => topology ? new Planner(topology) : null, [topology])
+  // The status is polled every second; only a real change should re-plan.
+  const serverStatus = network.disruptions
+  const liveKey = serverStatus ? JSON.stringify([
+    serverStatus.stations_closed ?? [], serverStatus.equipment_out ?? [], serverStatus.vehicles_broken, serverStatus.doors_jammed,
+  ]) : ''
+  const serverLive = useMemo<LiveState | null>(() => {
+    if (!liveKey) return null
+    const [closed, equipment, broken, doors] = JSON.parse(liveKey) as [
+      NonNullable<Disruptions['stations_closed']>, NonNullable<Disruptions['equipment_out']>, Disruptions['vehicles_broken'],
+      Disruptions['doors_jammed'],
+    ]
+    return {
+      closed: Object.fromEntries(closed.map(item => [item.id, item.reason])),
+      equipmentOut: equipment.map(item => item.id),
+      brokenVehicles: broken,
+      doorsJammed: doors,
+    }
+  }, [liveKey])
+  const live = useMemo(() => serverLive ? withDemoFaults(serverLive, demoFaults) : null, [serverLive, demoFaults])
+  const planLive = useMemo(() => live ?? withDemoFaults(normalDay, demoFaults), [live, demoFaults])
+  const needs = useMemo(() => ({ stepFree: preferences.stepFree }), [preferences.stepFree])
+  const tripPlan = useMemo(() => trip && planner ? planTrip(planner, trip.from, trip.to, planLive, needs) : null,
+    [trip, planner, planLive, needs])
+
   useEffect(() => {
     document.documentElement.classList.toggle('dark', preferences.dark)
     document.documentElement.classList.toggle('large-text', preferences.largeText)
@@ -766,17 +821,90 @@ export default function App() {
   // Keep the server's push watches in step with the rider's watches, so alerts also reach a closed Doko.
   // Runs again when the streams reconnect, because the server may have restarted and forgotten them.
   const streamsReady = streamReady || stationStreamReady
+  const followedStations = useMemo(() => followed ? [...new Set(followed.legs.flatMap(leg => leg.kind === 'walk'
+    ? [leg.from.station, leg.to.station].filter((id): id is string => !!id) : [leg.from, leg.to]))] : [], [followed])
   useEffect(() => {
     if (!preferences.systemNotifications || !navigator.onLine) return
     const watches: PushWatch[] = []
     if (monitoring && vehicleId) watches.push({ station: stationId, vehicle: vehicleId, types: ['vehicle.approaching', 'vehicle.arrived'] })
     if (watchStation && stationId) watches.push({ station: stationId, types: stationAlertTypes })
+    // A followed trip: its stations' closures and lift changes also reach a closed Doko.
+    for (const station of followedStations) {
+      if (!(watchStation && station === stationId)) watches.push({ station, types: stationAlertTypes })
+    }
     const controller = new AbortController()
     void syncPush(api, watches, preferences.vibration, controller.signal).then(state => {
       if (state && !controller.signal.aborted) setPushState(state)
     })
     return () => controller.abort()
-  }, [preferences.systemNotifications, preferences.vibration, monitoring, watchStation, stationId, vehicleId, streamsReady])
+  }, [preferences.systemNotifications, preferences.vibration, monitoring, watchStation, stationId, vehicleId, streamsReady, followedStations])
+
+  // Load the network map once the server has a provider. Static, so once per visit is enough.
+  useEffect(() => {
+    if (topologyLoaded.current || (status !== 'current' && status !== 'stale')) return
+    const controller = new AbortController()
+    let retry: number
+    read<{ network: Omit<Topology, 'equipment'>; equipment_sensors: Topology['equipment'] }>('/network', controller.signal)
+      .then(({ network: map, equipment_sensors: equipment }) => {
+        const next: Topology = { stations: map.stations, lines: map.lines, transfers: map.transfers, equipment }
+        topologyLoaded.current = true
+        setTopology(next)
+        writeSaved('doko.network', next)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) retry = window.setTimeout(() => setTopologyAttempt(attempt => attempt + 1), 5000)
+      })
+    return () => {
+      controller.abort()
+      window.clearTimeout(retry)
+    }
+  }, [status, topologyAttempt])
+
+  // A followed route: alert when a lift, station or line on it changes, and say whether a better route exists.
+  useEffect(() => {
+    if (!followed || !planner || !trip) {
+      followedIssues.current = null
+      return
+    }
+    const issues = planner.issues(followed, planLive, needs)
+    const previous = followedIssues.current
+    const now = new Map(issues.map(issue => [issue.key, issue]))
+    followedIssues.current = now
+    if (!previous) return
+    const added = issues.filter(issue => !previous.has(issue.key))
+    const cleared = [...previous.values()].filter(issue => !now.has(issue.key))
+    if (added.length) {
+      const best = planner.options(trip.from, trip.to, planLive, needs, 1)[0]
+      notify(`Your trip to ${trip.to.name} has changed. ${added.map(issue => issue.text).join(' ')} ${best && best.signature !== followed.signature
+        ? 'Doko found another route: open Plan a trip.' : best ? 'There is no better route now. Allow extra time.'
+          : `There is no ${needs.stepFree ? 'step-free ' : ''}route now.`}`, 'en', { tag: 'doko-trip', vibrate: tripPattern, warn: true })
+    } else if (cleared.length) {
+      notify(`Your trip to ${trip.to.name}: fixed now. ${cleared.map(issue => issue.text.replace(/ is out of service.*$/, ' works again.')
+        .replace(/ is closed.*$/, ' is open again.')).join(' ')}`, 'en', { tag: 'doko-trip', vibrate: [300] })
+    }
+  }, [followed, planner, trip, planLive, needs, notify])
+
+  // Planning: if something on the usual route is affected now, say so at once, with what to do instead.
+  function planNow(from: Place, to: Place) {
+    setTrip({ from, to })
+    setPlanStart(null)
+    setFollowed(null)
+    if (!planner) return
+    const result = planTrip(planner, from, to, planLive, needs)
+    const rerouted = result.usual && result.options[0] && result.options[0].route.signature !== result.usual.signature
+    if (!result.options.length) {
+      notify(`No ${needs.stepFree ? 'step-free ' : ''}route to ${to.name} right now. ${result.usualIssues.map(issue => issue.text).join(' ')}`,
+        'en', { tag: 'doko-trip-plan', vibrate: tripPattern, warn: true })
+    } else if (result.usualIssues.length) {
+      notify(`Before you go to ${to.name}: ${result.usualIssues.map(issue => issue.text).join(' ')} ${rerouted
+        ? 'Doko suggests another route.' : 'Allow extra time.'}`, 'en', { tag: 'doko-trip-plan', vibrate: tripPattern, warn: true })
+    }
+  }
+
+  function follow(route: Route | null) {
+    followedIssues.current = null
+    setFollowed(route)
+  }
 
   function go(next: View) {
     if (next === 'alerts') setShowPreview(false)
@@ -976,7 +1104,27 @@ export default function App() {
               ) : <p>No walking transfers listed.</p>}
             </section>
           </>}
+          <NearbyStations live={live} onBoard={selectStation} planner={planner} onPlanFrom={place => {
+            setPlanStart(place)
+            go('plan')
+          }} />
         </>}
+
+        {view === 'plan' && <TripPlannerView
+          current={fresh}
+          demo={demoFaults}
+          followed={followed?.signature ?? null}
+          live={planLive}
+          needs={needs}
+          onBoard={selectStation}
+          onFollow={follow}
+          onPlan={planNow}
+          plan={tripPlan}
+          planner={planner}
+          setDemo={setDemoFaults}
+          setStepFree={stepFree => updatePreferences({ stepFree })}
+          start={planStart}
+        />}
 
         {view === 'status' && <>
           {!boardFresh && stations.length > 0 && <p>Last reported station status.</p>}
@@ -989,6 +1137,8 @@ export default function App() {
               </Status>
             </li>
           ))}</ul>
+          {planner && <LazyMap label="Map of the stations and lines" lines={mapLines(planner)} onStation={selectStation}
+            stations={mapStations(planner, live)} />}
           <section className="section-block" aria-labelledby="disruptions-title">
             <h2 id="disruptions-title">Vehicle disruptions</h2>
             {!boardFresh || !disruptions ? <p>Waiting for current vehicle status.</p>
@@ -1039,6 +1189,8 @@ export default function App() {
               <Toggle checked={preferences.keepScreenOn} label="Keep the screen on while watching"
                 onChange={() => updatePreferences({ keepScreenOn: !preferences.keepScreenOn })} />
             )}
+            <Toggle checked={preferences.stepFree} label="I need step-free routes (lifts and ramps)"
+              onChange={() => updatePreferences({ stepFree: !preferences.stepFree })} />
             <Toggle checked={preferences.dark} label="Dark mode"
               onChange={() => updatePreferences({ dark: !preferences.dark })} />
             <Toggle checked={preferences.largeText} label="Larger text"
@@ -1076,6 +1228,7 @@ export default function App() {
         <nav aria-label="Primary" className="bottom-nav">
           {([
             ['home', 'home', 'Station board'],
+            ['plan', 'route', 'Plan a trip'],
             ['status', 'map', 'Station status'],
             ['alerts', 'bell', 'Alerts'],
             ['settings', 'settings', 'Settings'],

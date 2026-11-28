@@ -11,6 +11,8 @@ Open **[Doko online](https://doko.taild4c763.ts.net)** in any current browser, o
 
 The site runs this repository's rider app and backend on the simulated network, so every station, train and disruption is made up. Choose **Syntagma**, select **M1-01** or **M1-02**, and start arrival alerts. With the page open, alerts appear on screen. To get them as notifications while Doko is closed, turn on **Notifications when Doko is in the background** in Settings (on iPhone, add Doko to the Home Screen first). Without a connection, for example in the metro, Doko estimates the arrival on the phone and tells you what you missed when the connection returns. See [offline alerts](docs/doko-offline-alerts.md).
 
+**Plan a trip** finds the stations nearest to you (or to a sample location) and shows them on an OpenStreetMap map. It plans routes on Doko's own network using the live lift, station and vehicle status. Before you set off, it warns you if a lift fault, closure or breakdown affects your usual route, including changes that stations announce only over the speakers, and it suggests other routes. Turn on **I need step-free routes** to avoid stations whose lifts are out. Turn on **Alert me if this route changes** to get an alert if something on the route changes later. The public demo runs without random faults, so to try this, open **Demo: pretend a lift is out or a station is closed** in the planner. Address search uses OpenStreetMap's Nominatim. **Compare with Google Maps** opens Google Maps, which does not know Doko's live status.
+
 The site is hosted on a Raspberry Pi for the event. If it doesn't respond, run Doko yourself with the quick setup below.
 
 ## Doko quick setup
