@@ -3,15 +3,35 @@
 Team **simfisemfites**'s entry for ΕΚΠΑthon 2026 (27–29 Nov 2026, Τμήμα Πληροφορικής & Τηλεπικοινωνιών ΕΚΠΑ).
 The theme is *Innovation in Digital Accessibility Technologies for People with Disabilities (ΑμεΑ)*.
 
-## Doko demo
+## Doko quick setup
 
-Doko gives Athens transit riders visual and vibration alerts for bus arrivals and when to get off. The demo runs on **virtual sensors**: lifts and escalators, speaker announcements turned into text, train positions in the tunnel, and the bus's screen, doors and STOP. The sensors are hypothetical and simulated, so the demo needs no live transit feed. See [docs/doko-sensors.md](docs/doko-sensors.md).
+Doko shows simulated Athens transit arrivals, station announcements, and the status of lifts and escalators. Riders can watch a vehicle at a chosen station and get visual and optional vibration alerts as it approaches and arrives.
 
-```bash
-python3 src/doko-live/server.py --demo
-```
+Install Node.js 22.12 or newer and npm. Run `npm ci` once from the repository root. Then run these commands in three terminals from that same folder.
 
-Open [Doko on localhost](http://localhost:8787/) after starting the server, or [the offline metro finder](http://localhost:8787/metro.html), the phone app's front screen (see [mobile/](mobile/README.md)). See [Doko quick setup](src/doko-live/README.md#quick-setup) and [accessibility and transport standards](src/doko-live/STANDARDS.md).
+1. Start the backend with a fresh state file.
+
+   ```bash
+   DATA_FILE="$(mktemp -d)/data.json" node doko-sim/server/server.js
+   ```
+
+2. Start the virtual provider. `CHAOS=0` turns off random faults and `SPEED=5` speeds up the simulation.
+
+   ```bash
+   DOKO_URL=http://localhost:8080 CHAOS=0 SPEED=5 node doko-sim/server/providers/virtual-provider.js
+   ```
+
+3. Start the rider app.
+
+   ```bash
+   npm run dev
+   ```
+
+Open [Doko](http://localhost:5173/). Choose **Syntagma**, select **M1-01** or **M1-02**, and start arrival alerts. Keep Doko open to receive them. Press **Ctrl+C** in each terminal to stop the demo.
+
+The frontend reads `/api/v1` from `http://localhost:8080` by default. Set `VITE_DOKO_URL` to the backend origin before starting Vite or running `npm run build` if you use a different address. See the [backend API guide](doko-sim/server/API.md).
+
+The [earlier Python demo](src/doko-live/README.md) and [mobile prototype](mobile/README.md) have their own setup instructions.
 
 ## Team
 
