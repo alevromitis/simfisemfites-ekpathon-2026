@@ -1,0 +1,78 @@
+# Doko review against the event sources (29/11, 01:30)
+
+Reviewed: `doko-pitch.pptx` (commit 6fbd6b6, Evan's draft), the React rider app (`App.tsx`, 8cdaa19) and the docs on `main`.
+Not yet reviewed: the laptop's work that landed afterwards in 19fb141 (`src/doko-live/*`, `docs/doko-frontend-comparison.md`).
+
+Sources:
+1. Mentors' ideas sheet, "EKPAthon 2026 - Λύσεις Μεντόρων"
+2. Velissaropoulou, *Αναπηρία και Προσβασιμότητα* (ΕΚΠΑ Accessibility Unit workshop, 24 slides)
+3. Livieratos, *Elevator Pitch* (pitching workshop, 47 slides)
+4. Microsoft, [Check accessibility while you work](https://support.microsoft.com/el-gr/accessibility/office-accessibility/check-accessibility-while-you-work-in-office-apps) and the linked [Accessibility Checker rules](https://support.microsoft.com/el-gr/accessibility/office-accessibility/rules-for-the-accessibility-checker)
+
+The deck was checked by unpacking the file and rendering it with LibreOffice. PowerPoint's own Accessibility Checker has not been run (no PowerPoint here). Run it before 13:30.
+
+## Status (01:25)
+
+`doko-pitch.pptx` now has fixes 1–8 and 11 below, uncommitted in the working tree. Fix 5 fills slide 10 only from the deck's own speaker notes and slide 7, and marks the € figures as assumptions. Still open:
+- **9 (team.md):** each member has to write their own line.
+- **10 (font size):** card body text is already 28–30 pt. Only the small labels and footnotes are 22 pt, so this is optional.
+- **The organizers' template** question.
+- **The Livieratos suggestions** below: a screenshot, photos and a TAM.
+- **PowerPoint's Accessibility Checker** has still not been run. The fixes were checked by rendering with LibreOffice and inspecting the XML.
+
+The React app is changing again (a trip-planner session claimed `App.tsx` at 01:20), so the app findings below describe 8cdaa19.
+
+## Fix before submitting (13:30 freeze)
+
+| # | Where | Problem | Fix | Source |
+|---|---|---|---|---|
+| 1 | Slides 2–11, the bunny logo in the slide layout | Alt text is `preencoded.png`. The checker reports alt text containing a file name as an **error**. | In the slide master, mark the logo **decorative**. | 4 |
+| 2 | Slide 8, comparison table | No header row is set, so screen readers can't announce column headers. The checker reports this as an **error**. | Table Design → tick **Header Row**. | 4 |
+| 3 | Slides 4, 5, 9: arrows and the phone frame | Shapes have no alt text and aren't marked decorative. | Mark them decorative. | 4 |
+| 4 | Slide 4 | Reading order is phone frame → phone text → the left "ΜΕ ΤΟ DOKO" card, the reverse of the visual order. The checker flags reading order as a warning. | Selection Pane / Reading Order: put the left card first. | 4 |
+| 5 | Slide 10, plan | The three timeline boxes (0–12 months, 12–24 months, year 3) and "ΕΤΟΣ 1 (ΕΚΤΙΜΗΣΗ)" are **empty**. The template's slide 7 requires next steps, a timeline, needs, and a first revenue and cost estimate. The ~€60k revenue / €50k cost estimate is only in the speaker notes. | Fill them in: user tests with deaf and hard-of-hearing riders, a STASY/OASA pilot, the needs, and the year-1 numbers, marked as assumptions. | 3, event brief |
+| 6 | Slide 6, test bar | "12 οθόνες × 2 γλώσσες · 320 px στο 200%" doesn't match our test report. `docs/doko-frontend-comparison.md` reports axe-core with **0 violations in six states at 320 CSS px**, plus checks at 400% zoom with forced colors. | Say what was measured: "axe-core: 0 παραβιάσεις σε 6 καταστάσεις · 320 px · ζουμ 400%". | report |
+| 7 | Slide 11 | The repo link `github.com/simfisemfites-ekpathon-2026` is wrong. | `github.com/alevromitis/simfisemfites-ekpathon-2026` | — |
+| 8 | Slide 1 | "Υποθέμα 3: Κινητικότητα και Πλοήγηση" doesn't match the organizers' name. Both the mentors' sheet and the pitching deck use **"Μετακίνηση & Πλοήγηση"**. The event brief also says to name the sub-theme on the **problem** slide (an off-theme project scores 0 on usefulness, 35%). | "Υποθεματική 3: Μετακίνηση & Πλοήγηση" on slide 1, and again on slide 2. | 1, 3 |
+| 9 | `docs/team.md` | It's empty, and **Σωτήρης isn't listed** although the deck names him. Collaboration counts for 10%. | One line per member, all four of them. | event brief |
+| 10 | Body text | Most card text is 22 pt (footnotes too). Our checklist target is 28 pt or more on this 20-inch slide. | Raise it where it fits, at least on slides 2–5. | checklist |
+| 11 | Typos | Slide 5: "Οργανισμου*" (no accent, and the `*` has no footnote). Slide 10: "δικτυο". Slide 5 footnote: "Doko-sim" but "Doko-Sim" elsewhere. | Fix them. | — |
+
+Also open: the deck isn't in the **organizers' template** (no event logos). The submission checklist lists the template as required. Decide on this as a team: either move the content into the template (marking its 18 logos decorative) or confirm that our own design is acceptable.
+
+## Pitching workshop (Livieratos)
+
+| Workshop advice | Deck now | Suggestion |
+|---|---|---|
+| 8-part order: cover, problem, solution, market, competition, business model, team, next steps | All present (extra WCAG slide). Team comes after plan, which is fine for "Ευχαριστούμε". | Keep. |
+| Problem: high-level number, then a person's story | Slide 2 figures, then Σωτήρης on slide 3. ✓ | Add the specific station, how often, and the consequence in his own words. The notes already leave room for this. |
+| Solution: **no bullets**, show a demo, video or mockup. Large, high-resolution photos. | Slides 4–5 are text cards. **No real app screenshot appears anywhere.** | Put a real phone screenshot of a lift alert on slide 4 (alt text: what the alert says). Use the 40-second video as the demo fallback. |
+| Market: up to 3 segments, a **persona**, **TAM** | 800,000 (sponsor figure, labeled as such), 5–6 lift faults a day. No persona card, no € market size. | Add a one-line TAM, e.g. number of operators × annual subscription. Σωτήρης already serves as the persona. |
+| Competition: benchmark that includes **price** | The table has 4 features and no price. Uses symbols plus words, not color alone. ✓ | Optional: add "Κόστος για επιβάτη: δωρεάν" as a row or column. |
+| Team: **faces**, qualifications tied to the idea, roles, mentors (with their permission) | Initials only, roles in one shared line. | Photos (alt text: name), one specific credential each, and a role per person instead of the shared line. |
+| Numbers need meaning; use analogies | No analogy. | E.g. "Οι υπότιτλοι του μετρό" ("the metro's subtitles"), or translate 5–6 faults a day into how many riders are affected. |
+| About 2 words per second, so ~360 words in 3 minutes | The notes' timings add up to about 3:00 with no slack. | Rehearse, and cut slide 6 or 8 to a single line if it runs over. |
+
+## Accessibility workshop (Velissaropoulou)
+
+Slide-23 checklist:
+
+1. **Which specific barrier? Universal design or adjustment?** ✓ A clear barrier: information given only by sound. The deck doesn't say that this is **universal design**, and it's the strongest framing available. Principle 4 is "Αισθητή πληροφορία" (perceptible information), and the notes already say it helps hearing riders in noise or with headphones. Put that line on slide 4, not only in the notes.
+2. **What already exists, and is it in the literature?** Slide 8 compares apps but cites no studies. `docs/doko-research.md` already has them (Goodman CHI 2020, TCRP, MTA). Have one ready for Q&A.
+3. **An unbroken accessibility chain, from start to end, even in the instructions.** The app still has **no help or instructions page**, and no text route to **112** in an emergency (both still missing in `App.tsx`). This is the gap a judge from the Accessibility Unit is most likely to raise. The slide's "χρησιμοποίησε την έξοδο Πανεπιστημίου" (an alternative exit) is a good example of the chain. Say it out loud.
+4. **"Nothing about us without us."** Σωτήρης is on the team (✓, and it's in the Q&A notes). Testing with a wider group of deaf and hard-of-hearing riders is honestly listed as the next step. If any contact with deaf organizations happens, that belongs on slide 10.
+
+Also from the workshop:
+- **Social or ICF model wording:** ✓ "Δεν ήταν δικό του λάθος: η ενημέρωση δεν ήταν προσβάσιμη" places the barrier in the environment. "Ρυθμίσεις «τι χρειάζεσαι»" echoes the ICF "what do you need" question. No inspiration-porn framing, no "ΑμεΑ" label. Keep it that way in the spoken pitch.
+- **The "sticker culture" warning:** slide 6 says "δεν δηλώνουμε πιστοποίηση" (we don't claim certification). ✓ Fixing item 6 above keeps the claims exact.
+
+## Mentors' sheet
+
+Doko fits the sub-theme **Μετακίνηση & Πλοήγηση**, which has two mentor ideas:
+- **Smart Campus Navigation (Velissaropoulou):** live temporary barriers (a broken lift), a **report → forward to the responsible party → track until closed** loop, and a **Call for Help** button. Doko covers the live barrier. Rider reports exist only in `src/doko-live`, not in the React app or the deck. A help button is the same gap as 112 above.
+- **One accessible journey (Ζέρη):** a continuous accessibility chain from the station to the inside of a place. Doko covers the information link of that chain. Call it that, without claiming more.
+
+## Not yet covered
+
+- The laptop's commit 19fb141 (`src/doko-live/*`, `docs/doko-frontend-comparison.md`) and the trip-planner work in progress on `App.tsx`.
+- PowerPoint's own Accessibility Checker and a screen-reader pass over the deck, which need PowerPoint.
