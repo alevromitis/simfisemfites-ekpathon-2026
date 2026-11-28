@@ -1,6 +1,18 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  clockTime, createProviderClock, disablePush, needsHomeScreen, notificationState, readSaved, requestNotifications,
+  showSystemNotification, syncPush, useWakeLock, writeSaved, type ProviderClock, type PushState, type PushWatch,
+} from './alerts'
 
-type View = 'home' | 'status' | 'settings'
+type View = 'home' | 'status' | 'alerts' | 'settings'
+type Language = 'en' | 'el'
+
+const titles: Record<View, string> = {
+  home: 'Station board',
+  status: 'Station status',
+  alerts: 'Alerts',
+  settings: 'Access settings',
+}
 
 function Doko({ size = 72 }: { size?: number }) {
   return (
@@ -9,7 +21,23 @@ function Doko({ size = 72 }: { size?: number }) {
       <path d="M48 34c-21 0-33 11-33 29 0 17 14 27 33 27s33-10 33-27c0-18-12-29-33-29Z" fill="var(--surface)" />
       <circle cx="35" cy="49" r="2" />
       <circle cx="59" cy="49" r="2" />
-      <path d="M44 59c3-2 6-2 9 0" />
+      <path d="M43 58c3 2.5 7 2.5 10 0" />
+    </svg>
+  )
+}
+
+// The app icon and favicon (public/icons/icon.svg), drawn in the current theme's colours.
+function Logo() {
+  return (
+    <svg aria-hidden="true" className="logo" height="36" viewBox="0 0 96 96" width="36">
+      <rect height="96" rx="21" width="96" />
+      <g transform="translate(48 49.5) scale(0.82) translate(-48 -49)">
+        <path className="logo-face" d="M27 39C19 27 19 10 27 8c7-2 12 17 13 27ZM56 35c2-17 8-29 15-27 8 3 5 23-4 34Z" />
+        <path className="logo-face logo-head" d="M48 34c-21 0-33 11-33 29 0 17 14 27 33 27s33-10 33-27c0-18-12-29-33-29Z" />
+        <circle cx="36" cy="55" r="3.6" />
+        <circle cx="60" cy="55" r="3.6" />
+        <path className="logo-smile" d="M42 66c3.5 3 8.5 3 12 0" />
+      </g>
     </svg>
   )
 }
@@ -77,7 +105,6 @@ function Toggle({
       <span aria-hidden="true" className={`switch ${checked ? 'on' : ''}`}>
         <span />
       </span>
-      <span className="sr-only">{checked ? 'On' : 'Off'}</span>
     </button>
   )
 }
@@ -86,6 +113,7 @@ type Health = {
   provider_registered: boolean
   last_snapshot: number | null
   data_as_of: number | null
+  events?: number
 }
 type Station = {
   id: string
@@ -104,15 +132,112 @@ type StationDetails = Station & {
   equipment: { id: string; label: string; ok: boolean }[]
   messages: { key: string; text: string; text_el?: string; severity: string; platform?: string }[]
   arrivals: { vehicle: string; line: string; destination: string | null; eta_s: number; here: boolean }[]
+  arrivals_as_of?: number | null
 }
 type RiderEvent = {
   valid_until?: number
   msg: string
   push: boolean
   vibrate: number[]
+  severity?: string
 }
-type StreamEvent = RiderEvent & { type: string }
-type Snapshot = { timestamp: number; changedAt: number; clock: number; connected: boolean }
+type StreamEvent = RiderEvent & {
+  id: number
+  ts: number
+  type: string
+  text?: string
+  text_el?: string
+  station?: string
+  vehicle?: string
+}
+// `events` is the server's latest event number, so a watch started offline knows where to catch up from.
+type Snapshot = { timestamp: number; changedAt: number; clock: number; connected: boolean; events: number }
+type Notice = { id: number; text: string; lang: Language; time: number }
+type Preferences = {
+  dark: boolean
+  largeText: boolean
+  vibration: boolean
+  announcementLanguage: Language
+  systemNotifications: boolean
+  keepScreenOn: boolean
+}
+type Board = {
+  stations: Station[]
+  vehicles: Vehicle[]
+  transfers: Transfer[]
+  disruptions: Disruptions | null
+  details: Record<string, StationDetails>
+}
+// The last live board, kept on the device so Doko opens with it offline.
+type SavedBoard = Board & { savedAt: number; clock: number; rate: number; events: number }
+// How an alert reaches the rider beyond the screen: vibration and a system notification.
+type AlertDelivery = { tag: string; vibrate?: number[]; warn?: boolean }
+
+function loadPreferences(): Preferences {
+  const defaults: Preferences = {
+    dark: matchMedia('(prefers-color-scheme: dark)').matches,
+    largeText: false,
+    vibration: false,
+    announcementLanguage: navigator.language.toLowerCase().startsWith('el') ? 'el' : 'en',
+    systemNotifications: false,
+    keepScreenOn: false,
+  }
+  try {
+    const saved: Partial<Preferences> | null = JSON.parse(localStorage.getItem('doko.preferences') ?? 'null')
+    return {
+      dark: typeof saved?.dark === 'boolean' ? saved.dark : defaults.dark,
+      largeText: saved?.largeText === true,
+      vibration: saved?.vibration === true,
+      announcementLanguage: saved?.announcementLanguage === 'el' || saved?.announcementLanguage === 'en'
+        ? saved.announcementLanguage : defaults.announcementLanguage,
+      // Permission can be withdrawn in the browser settings between visits.
+      systemNotifications: saved?.systemNotifications === true && notificationState() === 'granted',
+      keepScreenOn: saved?.keepScreenOn === true,
+    }
+  } catch {
+    return defaults
+  }
+}
+
+function loadBoard(): SavedBoard | null {
+  const saved = readSaved('doko.board') as Partial<SavedBoard> | null
+  if (!saved || !Array.isArray(saved.stations) || !Array.isArray(saved.vehicles) || !Array.isArray(saved.transfers)
+    || typeof saved.details !== 'object' || !saved.details || !Number.isFinite(saved.savedAt)) return null
+  return {
+    stations: saved.stations,
+    vehicles: saved.vehicles,
+    transfers: saved.transfers,
+    disruptions: saved.disruptions ?? null,
+    details: saved.details,
+    savedAt: saved.savedAt as number,
+    clock: Number(saved.clock) || 0,
+    rate: Number(saved.rate) || 1,
+    events: Number(saved.events) || 0,
+  }
+}
+
+// Same tags as the service worker (public/sw.js), so a page notification and a push notification for one
+// event replace each other instead of stacking.
+function deliveryFor(event: StreamEvent): AlertDelivery {
+  const vehicleAlert = event.vehicle && (event.type === 'vehicle.approaching' || event.type === 'vehicle.arrived')
+  return {
+    tag: vehicleAlert ? `doko-${event.vehicle}@${event.station}-${event.type}` : `doko-${event.id}`,
+    vibrate: event.push ? event.vibrate : undefined,
+    warn: event.severity === 'warn',
+  }
+}
+
+function loadHistory(): Notice[] {
+  try {
+    const records: unknown = JSON.parse(sessionStorage.getItem('doko.alerts') ?? '[]')
+    if (!Array.isArray(records)) return []
+    return records.filter((item): item is Notice => item && typeof item.text === 'string'
+      && (item.lang === 'en' || item.lang === 'el') && Number.isSafeInteger(item.id)
+      && Number.isFinite(new Date(item.time).getTime())).slice(0, 30)
+  } catch {
+    return []
+  }
+}
 
 const api = (import.meta.env.VITE_DOKO_URL || 'http://localhost:8080').replace(/\/+$/, '') + '/api/v1'
 // Providers can publish snapshots up to 20 seconds apart.
@@ -122,7 +247,21 @@ const feedStatus = {
   waiting: 'Waiting for a provider to register.',
   current: 'Simulator connected',
   stale: 'Waiting for fresh simulator data. Arrivals and alerts are paused.',
-  unavailable: 'Simulator unavailable. Arrivals and alerts are paused.',
+  unavailable: 'Simulator unavailable. Live arrivals and alerts are paused.',
+  offline: 'You are offline. Live arrivals and alerts are paused.',
+}
+// The server sends vehicle.approaching this many provider seconds before arrival (doko-sim/server/server.js).
+const approachLead = 20
+// Vibration patterns of vehicle.approaching and vehicle.arrived (doko-sim/sensors.json), for on-device estimates.
+const approachPattern = [100, 80, 100]
+const arrivalPattern = [200, 100, 200]
+const stationAlertTypes = ['station.equipment_fault', 'station.equipment_restored', 'station.closed', 'station.reopened']
+const pushNotes: Record<PushState, string> = {
+  off: '',
+  on: 'Alerts for your watches also reach you when Doko is closed. If your phone is offline, they arrive when it reconnects.',
+  unsupported: 'This browser shows notifications only while Doko is open or in the background.',
+  unavailable: 'This Doko server does not send alerts to a closed Doko. Keep Doko open or in the background.',
+  error: 'Doko could not set up alerts for when it is closed. It will try again when you start a watch.',
 }
 
 async function read<T>(path: string, signal: AbortSignal): Promise<T> {
@@ -135,25 +274,87 @@ function isFresh(snapshot: Snapshot) {
   return snapshot.connected && performance.now() - snapshot.changedAt < staleAfter
 }
 
-function subscribe(params: URLSearchParams, receive: (event: StreamEvent) => void, onConnection?: (ready: boolean) => void) {
-  let stream: EventSource
-  let retry: number
+// A connection lost in a tunnel often ends without any error: the stream stays open but silent. When the board's
+// polling recovers after failing, every stream restarts, so it catches up instead of waiting on a dead connection.
+const streamRestarts = new EventTarget()
 
-  function connect() {
-    // Start a fresh stream after a disconnect so missed alerts are not replayed.
-    stream = new EventSource(api + '/stream?' + params)
-    stream.onopen = () => onConnection?.(true)
-    stream.onerror = () => {
-      stream.close()
-      onConnection?.(false)
-      retry = window.setTimeout(connect, 2000)
-    }
-    stream.addEventListener('doko', (message: MessageEvent<string>) => receive(JSON.parse(message.data)))
+// Live alerts arrive as pushed stream events. After a disconnect (for example in a metro tunnel) the app first
+// pulls what happened while it was away and hands those events to `onMissed`, so the caller can report them as
+// missed instead of replaying them as live. The stream then continues from the last event the app has seen.
+function subscribe(
+  params: URLSearchParams,
+  receive: (event: StreamEvent) => void,
+  onConnection?: (ready: boolean) => void,
+  onMissed?: (events: StreamEvent[]) => void,
+  startAfter?: number,
+) {
+  let stream: EventSource | undefined
+  let retry: number
+  let stopped = false
+  let lastId = startAfter ?? -1
+  let attempt = 0
+  const controller = new AbortController()
+
+  function reconnect() {
+    onConnection?.(false)
+    retry = window.setTimeout(connect, 2000)
   }
 
-  connect()
+  function restart() {
+    if (stopped) return
+    stream?.close()
+    window.clearTimeout(retry)
+    void connect()
+  }
+
+  async function connect() {
+    const current = ++attempt
+    try {
+      const latest = (await read<Health>('/health', controller.signal)).events ?? 0
+      if (stopped || current !== attempt) return
+      if (lastId < 0 || latest < lastId) {
+        // A new watch, or the server restarted: start after everything the server already has.
+        lastId = latest
+      } else if (latest > lastId) {
+        const query = new URLSearchParams(params)
+        query.set('since', String(lastId))
+        query.set('limit', '200')
+        const missed = (await read<StreamEvent[]>('/events?' + query, controller.signal)).filter(event => event.id > lastId)
+        if (stopped || current !== attempt) return
+        if (missed.length) {
+          lastId = Math.max(lastId, ...missed.map(event => event.id))
+          onMissed?.(missed)
+        }
+      }
+    } catch {
+      if (!stopped && current === attempt) reconnect()
+      return
+    }
+    if (stopped || current !== attempt) return
+    stream?.close()
+    const query = new URLSearchParams(params)
+    query.set('since', String(lastId))
+    stream = new EventSource(api + '/stream?' + query)
+    stream.onopen = () => onConnection?.(true)
+    stream.onerror = () => {
+      stream?.close()
+      if (!stopped) reconnect()
+    }
+    stream.addEventListener('doko', (message: MessageEvent<string>) => {
+      const event: StreamEvent = JSON.parse(message.data)
+      if (event.id <= lastId) return
+      lastId = event.id
+      receive(event)
+    })
+  }
+
+  void connect()
+  streamRestarts.addEventListener('restart', restart)
   return () => {
-    stream.close()
+    stopped = true
+    streamRestarts.removeEventListener('restart', restart)
+    controller.abort()
+    stream?.close()
     window.clearTimeout(retry)
   }
 }
@@ -165,26 +366,60 @@ function useNetwork(stationId: string) {
   const [transfers, setTransfers] = useState<Transfer[]>([])
   const [disruptions, setDisruptions] = useState<Disruptions | null>(null)
   const [status, setStatus] = useState<keyof typeof feedStatus>('connecting')
-  const snapshot = useRef<Snapshot>({ timestamp: 0, changedAt: -Infinity, clock: 0, connected: false })
+  // When the board shows saved data because Doko can't reach the server: the device time of that data.
+  const [savedAt, setSavedAt] = useState<number | null>(null)
+  const snapshot = useRef<Snapshot>({ timestamp: 0, changedAt: -Infinity, clock: 0, connected: false, events: 0 })
+  const clock = useRef<ProviderClock | null>(null)
+  if (!clock.current) {
+    const saved = loadBoard()
+    clock.current = createProviderClock(saved ? { rate: saved.rate, wall: saved.savedAt, clock: saved.clock } : undefined)
+  }
+  const lastLive = useRef(0)
+  const savedDetails = useRef<Record<string, StationDetails>>({})
 
   useEffect(() => {
     let stopped = false
     let timer: number
     let controller: AbortController
+    let polling = false
+    let failed = false
+    let lastSave = 0
+
+    // Show what Doko saw last, from this visit or a previous one, while it can't reach the server.
+    function restore() {
+      const saved = loadBoard()
+      if (!lastLive.current && saved) {
+        lastLive.current = saved.savedAt
+        snapshot.current.clock = saved.clock
+        snapshot.current.events = saved.events
+        savedDetails.current = { ...saved.details, ...savedDetails.current }
+        setStations(current => current.length ? current : saved.stations)
+        setVehicles(current => current.length ? current : saved.vehicles)
+        setTransfers(current => current.length ? current : saved.transfers)
+        setDisruptions(current => current ?? saved.disruptions)
+      }
+      setDetails(current => current?.id === stationId ? current : savedDetails.current[stationId] ?? null)
+      setSavedAt(lastLive.current || null)
+    }
 
     async function poll() {
+      polling = true
       controller = new AbortController()
       const signal = controller.signal
       const timeout = window.setTimeout(() => controller.abort(), 3000)
       try {
         const health = await read<Health>('/health', signal)
         if (stopped) return
+        clock.current?.sample(health.data_as_of)
         const timestamp = health.last_snapshot ?? 0
         const previous = snapshot.current
         const changedAt = previous.timestamp && timestamp > previous.timestamp
           ? performance.now()
           : timestamp === previous.timestamp ? previous.changedAt : -Infinity
-        snapshot.current = { timestamp, changedAt, clock: health.data_as_of ?? 0, connected: previous.connected && health.provider_registered }
+        snapshot.current = {
+          timestamp, changedAt, clock: health.data_as_of ?? 0, connected: previous.connected && health.provider_registered,
+          events: health.events ?? previous.events,
+        }
 
         if (!health.provider_registered) {
           setStations([])
@@ -211,129 +446,406 @@ function useNetwork(stationId: string) {
         setDetails(station)
         setTransfers(transferList)
         setDisruptions(currentDisruptions)
-        setStatus(isFresh(snapshot.current) ? 'current' : 'stale')
+        setSavedAt(null)
+        if (failed) {
+          failed = false
+          streamRestarts.dispatchEvent(new Event('restart'))
+        }
+        const fresh = isFresh(snapshot.current)
+        setStatus(fresh ? 'current' : 'stale')
+        if (fresh) {
+          lastLive.current = Date.now()
+          if (station) {
+            // Keep the stations the rider looked at most recently, for opening offline.
+            const { [station.id]: _, ...others } = savedDetails.current
+            savedDetails.current = Object.fromEntries(Object.entries({ [station.id]: station, ...others }).slice(0, 12))
+          }
+          if (lastLive.current - lastSave > 5000) {
+            lastSave = lastLive.current
+            writeSaved('doko.board', {
+              stations: stationList, vehicles: vehicleList, transfers: transferList, disruptions: currentDisruptions,
+              details: savedDetails.current, savedAt: lastLive.current, clock: health.data_as_of ?? 0,
+              rate: clock.current?.rate() ?? 1, events: snapshot.current.events,
+            } satisfies SavedBoard)
+          }
+        }
       } catch {
         if (stopped) return
+        failed = true
         snapshot.current.connected = false
-        setStatus('unavailable')
+        restore()
+        setStatus(navigator.onLine ? 'unavailable' : 'offline')
       } finally {
+        polling = false
         window.clearTimeout(timeout)
         if (!stopped) timer = window.setTimeout(poll, 1000)
       }
     }
 
+    // Check again at once when the device reports a change in connectivity.
+    function connectivityChanged() {
+      if (polling || stopped) return
+      window.clearTimeout(timer)
+      void poll()
+    }
+
     void poll()
+    window.addEventListener('online', connectivityChanged)
+    window.addEventListener('offline', connectivityChanged)
     return () => {
       stopped = true
       window.clearTimeout(timer)
       controller?.abort()
+      window.removeEventListener('online', connectivityChanged)
+      window.removeEventListener('offline', connectivityChanged)
     }
   }, [stationId])
 
-  return { stations, vehicles, details, transfers, disruptions, status, snapshot }
+  return { stations, vehicles, details, transfers, disruptions, status, snapshot, savedAt, clock: clock as { current: ProviderClock } }
 }
 
 export default function App() {
   const [view, setView] = useState<View>('home')
-  const [dark, setDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
-  const [largeText, setLargeText] = useState(false)
-  const [vibration, setVibration] = useState(false)
-  const [stationId, setStationId] = useState('')
+  const [preferences, setPreferences] = useState(loadPreferences)
+  // The last chosen station comes back on the next visit, so Doko can open on it offline.
+  const [stationId, setStationId] = useState(() => {
+    const saved = readSaved('doko.station')
+    return typeof saved === 'string' ? saved : ''
+  })
   const [vehicleId, setVehicleId] = useState('')
   const [monitoring, setMonitoring] = useState(false)
   const [watchStation, setWatchStation] = useState(false)
   const [stationStreamReady, setStationStreamReady] = useState(false)
   const [streamReady, setStreamReady] = useState(false)
-  const [notice, setNotice] = useState('')
-  const main = useRef<HTMLElement>(null)
-  const vibrationEnabled = useRef(false)
-  const { stations, vehicles, details, transfers, disruptions, status, snapshot } = useNetwork(stationId)
+  const [history, setHistory] = useState(loadHistory)
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const [spokenNotice, setSpokenNotice] = useState<Notice | null>(null)
+  const [showPreview, setShowPreview] = useState(false)
+  const [watchFeedback, setWatchFeedback] = useState('')
+  const [pausedBoard, setPausedBoard] = useState<Omit<ReturnType<typeof useNetwork>, 'snapshot' | 'vehicles' | 'savedAt' | 'clock'> | null>(null)
+  const [pushState, setPushState] = useState<PushState>('off')
+  // The planned arrival in device time, for the watch status text (the plan itself lives in arrivalPlan).
+  const [plannedArrival, setPlannedArrival] = useState<number | null>(null)
+  const [notificationFeedback, setNotificationFeedback] = useState('')
+  const heading = useRef<HTMLHeadingElement>(null)
+  const alertsButton = useRef<HTMLButtonElement>(null)
+  const focusView = useRef(false)
+  const nextNoticeId = useRef(history[0]?.id ?? 0)
+  const options = useRef({ preferences, paused: false, watchStation: false })
+  // When the watched vehicle should arrive, in device time, from the last live board. Used for estimates.
+  const arrivalPlan = useRef<{ approachAt: number; arriveAt: number } | null>(null)
+  const stationNames = useRef(new Map<string, string>())
+  const network = useNetwork(stationId)
+  const { snapshot, status, savedAt } = network
+  const { stations, details, transfers, disruptions } = pausedBoard ?? network
   const station = details?.id === stationId ? details : null
+  const liveStation = network.details?.id === stationId ? network.details : null
   const fresh = status === 'current'
+  const boardFresh = (pausedBoard?.status ?? status) === 'current'
   const stationTransfers = transfers.filter(transfer => transfer.from === stationId || transfer.to === stationId)
   const stationName = (id: string) => stations.find(item => item.id === id)?.name ?? id
-  const matchingVehicles = vehicles.filter(vehicle =>
-    !vehicle.broken && station?.lines.includes(vehicle.line))
+  const matchingVehicles = network.vehicles.filter(vehicle =>
+    !vehicle.broken && liveStation?.lines.includes(vehicle.line))
+  const offlineBoard = !pausedBoard && savedAt !== null
+  const savedNote = offlineBoard ? ` Showing what Doko saw at ${clockTime(savedAt)}.` : ''
+  // Offline, saved arrivals become estimated clock times: the time of the saved data plus the ETA it gave.
+  const providerClock = network.clock.current
+  const arrivalsSavedAt = offlineBoard && station?.arrivals_as_of ? providerClock.wallTime(station.arrivals_as_of) : null
+  const estimatedArrivals = arrivalsSavedAt === null || !station ? [] : station.arrivals
+    .map(arrival => ({ ...arrival, expected: arrivalsSavedAt + arrival.eta_s * 1000 / providerClock.rate() }))
+    .filter(arrival => !arrival.here && arrival.expected > Date.now() - 60000)
+  const plan = plannedArrival === null ? null : { arriveAt: plannedArrival }
+  const watchStatus = fresh && streamReady
+    ? preferences.systemNotifications && pushState === 'on'
+      ? 'Watching this vehicle. Alerts reach you even if you leave or close Doko.'
+      : 'Watching this vehicle. Keep Doko open for alerts.'
+    : plan && plan.arriveAt > Date.now()
+      ? `No live connection. Doko estimates ${vehicleId} at ${station?.name ?? stationId} around ${clockTime(plan.arriveAt, true)} and will alert you then.`
+      : plan
+        ? 'No live connection. The estimated arrival time has passed. Doko confirms the arrival when it reconnects.'
+        : 'Waiting for the live alert connection.'
+  const wakeLock = useWakeLock(preferences.keepScreenOn && (monitoring || watchStation))
 
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', dark)
-    document.documentElement.classList.toggle('large-text', largeText)
-  }, [dark, largeText])
+    document.documentElement.classList.toggle('dark', preferences.dark)
+    document.documentElement.classList.toggle('large-text', preferences.largeText)
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', preferences.dark ? '#000000' : '#ffffff')
+    try { localStorage.setItem('doko.preferences', JSON.stringify(preferences)) } catch { /* storage may be disabled */ }
+  }, [preferences])
 
   useEffect(() => {
-    vibrationEnabled.current = vibration
-  }, [vibration])
+    stations.forEach(item => stationNames.current.set(item.id, item.name))
+  }, [stations])
+
+  useEffect(() => writeSaved('doko.station', stationId), [stationId])
+
+  useEffect(() => {
+    options.current = { preferences, paused: pausedBoard !== null, watchStation }
+  }, [preferences, pausedBoard, watchStation])
+
+  useEffect(() => {
+    try { sessionStorage.setItem('doko.alerts', JSON.stringify(history)) } catch { /* storage may be disabled */ }
+  }, [history])
+
+  useEffect(() => {
+    if (!notice) return
+    // Give the preview and board time to render before emitting the live-region update.
+    const timer = window.setTimeout(() => setSpokenNotice(notice), 300)
+    return () => window.clearTimeout(timer)
+  }, [notice])
+
+  useEffect(() => {
+    document.title = `Doko · ${titles[view]}`
+    if (focusView.current) {
+      focusView.current = false
+      heading.current?.focus({ preventScroll: true })
+      window.scrollTo({ top: 0, behavior: 'instant' })
+    }
+  }, [view])
+
+  // Alerts with a delivery also vibrate (if the rider turned vibration on) and, while Doko is in the background,
+  // show a system notification (if the rider turned notifications on). Both work without a connection.
+  const notify = useCallback((value: string, lang: Language = 'en', delivery?: AlertDelivery) => {
+    const entry = { id: ++nextNoticeId.current, text: value, lang, time: Date.now() }
+    setHistory(previous => [entry, ...previous].slice(0, 30))
+    setNotice(entry)
+    setShowPreview(true)
+    if (!delivery) return
+    const { preferences } = options.current
+    const vibrate = preferences.vibration ? delivery.vibrate : undefined
+    if (vibrate?.length) navigator.vibrate?.(vibrate)
+    if (preferences.systemNotifications && document.visibilityState === 'hidden') {
+      void showSystemNotification(value, { tag: delivery.tag, vibrate, warn: delivery.warn, lang })
+    }
+  }, [])
+
+  // Plan on-device estimates from the live board: when the watched vehicle should approach and arrive.
+  useEffect(() => {
+    const plan = (arriveAt: number | null) => {
+      const rate = network.clock.current.rate()
+      arrivalPlan.current = arriveAt === null ? null : { arriveAt, approachAt: arriveAt - approachLead * 1000 / rate }
+      // Whole seconds are enough for the status text, and avoid a new render for every poll.
+      setPlannedArrival(arriveAt === null ? null : Math.round(arriveAt / 1000) * 1000)
+    }
+    if (!monitoring) return plan(null)
+    if (!liveStation) return
+    const clock = network.clock.current
+    const arrival = liveStation.arrivals.find(item => item.vehicle === vehicleId)
+    if (!fresh) {
+      // A watch started without a connection plans once from the saved board. A live plan stays as it was.
+      if (arrivalPlan.current || savedAt === null || !arrival || arrival.here || !liveStation.arrivals_as_of) return
+      const arriveAt = clock.wallTime(liveStation.arrivals_as_of) + arrival.eta_s * 1000 / clock.rate()
+      if (arriveAt > Date.now() - 60000) plan(arriveAt)
+      return
+    }
+    if (!arrival || arrival.here) return plan(null)
+    const age = liveStation.arrivals_as_of ? Math.max(0, clock.now() - liveStation.arrivals_as_of) : 0
+    plan(Date.now() + Math.max(0, arrival.eta_s * 1000 - age) / clock.rate())
+  }, [monitoring, fresh, liveStation, vehicleId, network.clock, savedAt])
 
   useEffect(() => {
     if (!monitoring) return
     const target = new URLSearchParams({ station: stationId, vehicle: vehicleId })
     const controller = new AbortController()
+    const watched = `${vehicleId}@${stationId}`
+    // A watch started offline catches up from the last event Doko saw, so an arrival in the meantime is reported.
+    const startAfter = isFresh(snapshot.current) || !snapshot.current.events ? undefined : snapshot.current.events
     let warned = false
     let arrived = false
+    let estimatedArrival = false
+    let liveSince: number | null = null
+    let downSince: number | null = Date.now()
 
-    function receive(event: RiderEvent, approach: boolean) {
+    function finish() {
+      arrived = true
+      setMonitoring(false)
+      setStreamReady(false)
+    }
+
+    function receive(event: RiderEvent, approach: boolean, delivery: AlertDelivery) {
       const latest = snapshot.current
-      if (arrived || !isFresh(latest)) return
+      // An arrival is a fact and always counts. An approach warning is only useful while the data is current.
+      if (arrived || (approach && !isFresh(latest))) return
       if (event.valid_until !== undefined && event.valid_until <= latest.clock) return
       if (approach && warned) return
       warned = true
-      setNotice(event.msg)
-      if (vibrationEnabled.current && event.push) navigator.vibrate?.(event.vibrate)
-      if (!approach) {
-        arrived = true
-        setMonitoring(false)
-        setStreamReady(false)
-      }
+      notify(event.msg, 'en', delivery)
+      if (!approach) finish()
     }
+
+    // The vehicle arrived while Doko had no connection: say so, with the time, and end the watch.
+    function missed(events: StreamEvent[]) {
+      const arrival = events.find(event => event.type === 'vehicle.arrived')
+      if (!arrival || arrived) return
+      const time = clockTime(network.clock.current.wallTime(arrival.ts))
+      notify(`${arrival.msg} at ${time}, while Doko was offline.`, 'en', deliveryFor(arrival))
+      finish()
+    }
+
+    // Without a live connection, alert from the plan. Estimates say so, and a live alert still follows
+    // (or arrives as missed) when Doko reconnects.
+    const estimates = window.setInterval(() => {
+      const plan = arrivalPlan.current
+      const now = Date.now()
+      const live = liveSince !== null && isFresh(snapshot.current)
+      const lost = !isFresh(snapshot.current) || (downSince !== null && now - downSince > 3000)
+      if (arrived || !plan || live || !lost || estimatedArrival) return
+      // A page the browser froze for a long time would otherwise wake up with an estimate that is long out of date.
+      if (now - plan.arriveAt > 120000) return
+      const name = stationNames.current.get(stationId) ?? stationId
+      if (now >= plan.arriveAt) {
+        warned = true
+        estimatedArrival = true
+        notify(`${vehicleId} should be at ${name} now. Offline estimate: check the station sign.`, 'en',
+          { tag: `doko-${watched}-estimate-arrival`, vibrate: arrivalPattern })
+      } else if (!warned && now >= plan.approachAt) {
+        warned = true
+        notify(`${vehicleId} should reach ${name} in about ${approachLead} s. Offline estimate.`, 'en',
+          { tag: `doko-${watched}-estimate-approach`, vibrate: approachPattern })
+      }
+    }, 1000)
 
     const params = new URLSearchParams(target)
     params.set('type', 'vehicle.approaching,vehicle.arrived')
-    const close = subscribe(params, event => receive(event, event.type === 'vehicle.approaching'), ready => {
+    const close = subscribe(params, event => receive(event, event.type === 'vehicle.approaching', deliveryFor(event)), ready => {
+      liveSince = ready ? Date.now() : null
+      downSince = ready ? null : downSince ?? Date.now()
       setStreamReady(ready)
       if (ready && !warned) {
         void read<{ approaching: RiderEvent[] }>('/approaching?' + target, controller.signal)
           .then(({ approaching }) => {
-            if (!controller.signal.aborted && approaching[0]) receive(approaching[0], true)
+            if (!controller.signal.aborted && approaching[0]) {
+              receive(approaching[0], true, { tag: `doko-${watched}-vehicle.approaching`, vibrate: approaching[0].vibrate })
+            }
           })
           .catch(() => { /* live events can still deliver alerts */ })
       }
-    })
+    }, missed, startAfter)
     return () => {
       controller.abort()
+      window.clearInterval(estimates)
       close()
     }
-  }, [monitoring, stationId, vehicleId, snapshot])
+  }, [monitoring, stationId, vehicleId, snapshot, notify, network.clock])
 
   useEffect(() => {
-    if (!watchStation) return
+    if (!stationId) return
     return subscribe(new URLSearchParams({
       station: stationId,
-      type: 'station.equipment_fault,station.equipment_restored,station.closed,station.reopened',
+      type: 'station.message,station.equipment_fault,station.equipment_restored,station.closed,station.reopened',
     }), event => {
-      if (!isFresh(snapshot.current)) return
-      setNotice(event.msg)
-      if (vibrationEnabled.current && event.push) navigator.vibrate?.(event.vibrate)
-    }, setStationStreamReady)
-  }, [watchStation, stationId, snapshot])
+      const { paused, preferences, watchStation: watching } = options.current
+      const latest = snapshot.current
+      if (event.valid_until !== undefined && event.valid_until <= latest.clock) return
+      if (event.type === 'station.message') {
+        // Announcements are timely only while the data is current. Station changes are facts and always count.
+        if (paused || !isFresh(latest)) return
+        if (preferences.announcementLanguage === 'el' && event.text_el) notify(event.text_el, 'el')
+        else if (event.text) notify(event.text)
+      } else if (watching) {
+        notify(event.msg, 'en', deliveryFor(event))
+      }
+    }, setStationStreamReady, events => {
+      // Station changes from while Doko had no connection, in one alert with their times. Old announcements
+      // are skipped: the board already shows the ones that still apply.
+      if (!options.current.watchStation) return
+      const changes = events.filter(event => event.type !== 'station.message')
+      if (!changes.length) return
+      const clock = network.clock.current
+      const listed = changes.slice(-5).map(event => `${event.msg} (${clockTime(clock.wallTime(event.ts))})`)
+      const more = changes.length > 5 ? ` And ${changes.length - 5} earlier changes.` : ''
+      const latest = changes[changes.length - 1]
+      notify(`While Doko was offline: ${listed.join('. ')}.${more}`, 'en', {
+        tag: `doko-${stationId}-missed`,
+        vibrate: latest.vibrate,
+        warn: changes.some(event => event.severity === 'warn'),
+      })
+    })
+  }, [stationId, snapshot, notify, network.clock])
+
+  // Keep the server's push watches in step with the rider's watches, so alerts also reach a closed Doko.
+  // Runs again when the streams reconnect, because the server may have restarted and forgotten them.
+  const streamsReady = streamReady || stationStreamReady
+  useEffect(() => {
+    if (!preferences.systemNotifications || !navigator.onLine) return
+    const watches: PushWatch[] = []
+    if (monitoring && vehicleId) watches.push({ station: stationId, vehicle: vehicleId, types: ['vehicle.approaching', 'vehicle.arrived'] })
+    if (watchStation && stationId) watches.push({ station: stationId, types: stationAlertTypes })
+    const controller = new AbortController()
+    void syncPush(api, watches, preferences.vibration, controller.signal).then(state => {
+      if (state && !controller.signal.aborted) setPushState(state)
+    })
+    return () => controller.abort()
+  }, [preferences.systemNotifications, preferences.vibration, monitoring, watchStation, stationId, vehicleId, streamsReady])
 
   function go(next: View) {
-    setView(next)
-    main.current?.focus()
-    window.scrollTo(0, 0)
+    if (next === 'alerts') setShowPreview(false)
+    if (next === view) {
+      heading.current?.focus({ preventScroll: true })
+      window.scrollTo({ top: 0, behavior: 'instant' })
+    } else {
+      focusView.current = true
+      setView(next)
+    }
+  }
+
+  function updatePreferences(changes: Partial<Preferences>) {
+    setPreferences(previous => ({ ...previous, ...changes }))
+  }
+
+  async function toggleSystemNotifications() {
+    if (preferences.systemNotifications) {
+      updatePreferences({ systemNotifications: false })
+      setPushState('off')
+      setNotificationFeedback('Notifications are off.')
+      void disablePush(api)
+      return
+    }
+    const permission = await requestNotifications()
+    if (permission === 'granted') {
+      updatePreferences({ systemNotifications: true })
+      setNotificationFeedback('Notifications are on.')
+    } else if (permission === 'denied') {
+      setNotificationFeedback('Notifications are blocked for this site. Allow them in your browser’s site settings, then try again.')
+    } else if (permission === 'unsupported') {
+      setNotificationFeedback(needsHomeScreen()
+        ? 'On iPhone and iPad, add Doko to your Home Screen with Share, then Add to Home Screen. Open Doko from there to turn on notifications.'
+        : 'This browser cannot show notifications.')
+    } else {
+      setNotificationFeedback('Notifications were not allowed. Doko will ask again when you turn them on.')
+    }
+  }
+
+  function toggleBoardUpdates() {
+    if (pausedBoard) {
+      setPausedBoard(null)
+      setWatchFeedback('Board updates resumed.')
+    } else {
+      setPausedBoard({ stations, details, transfers, disruptions, status })
+      setWatchFeedback('Board updates paused. Alert watches remain active.')
+    }
   }
 
   function stopMonitoring() {
     setMonitoring(false)
     setStreamReady(false)
-    setNotice('')
   }
 
   function selectStation(id: string) {
-    stopMonitoring()
-    setVehicleId('')
-    setWatchStation(false)
-    setStationStreamReady(false)
-    setStationId(id)
+    if (id !== stationId) {
+      const stopped = monitoring || watchStation
+      const resumed = pausedBoard !== null
+      setWatchFeedback([
+        stopped ? `Alert watches for ${stationName(stationId)} stopped.` : '',
+        resumed ? 'Board updates resumed.' : '',
+      ].filter(Boolean).join(' '))
+      stopMonitoring()
+      setVehicleId('')
+      setWatchStation(false)
+      setStationStreamReady(false)
+      setPausedBoard(null)
+      setStationId(id)
+    }
     if (view !== 'home') go('home')
   }
 
@@ -341,26 +853,38 @@ export default function App() {
     <div className="app-shell">
       <a className="skip-link" href="#main-content">Skip to main content</a>
       <header className="topbar">
-        <button className="wordmark" onClick={() => go('home')} type="button">
-          DOKO<span aria-hidden="true">•</span>
+        <button aria-label="Doko, station board" className="wordmark" onClick={() => go('home')} type="button">
+          <Logo /><span>Doko</span>
         </button>
-        <button className="mode-button" onClick={() => setDark(!dark)} type="button">
-          <Icon name={dark ? 'sun' : 'moon'} size={20} />
-          {dark ? 'Use light mode' : 'Use dark mode'}
+        <button className="mode-button" onClick={() => updatePreferences({ dark: !preferences.dark })} type="button">
+          <Icon name={preferences.dark ? 'sun' : 'moon'} size={20} />
+          {preferences.dark ? 'Use light mode' : 'Use dark mode'}
         </button>
       </header>
-      <main id="main-content" ref={main} tabIndex={-1}>
+      <main id="main-content" tabIndex={-1}>
         <header className="welcome">
           <div>
-            <h1>{view === 'home' ? 'Station board' : view === 'status' ? 'Station status' : 'Access settings'}</h1>
+            <h1 ref={heading} tabIndex={-1}>{titles[view]}</h1>
             <p className="lede">Simulated Athens transit</p>
-            <p role="status">{feedStatus[status]}</p>
+            <p role="status" className={status === 'current' || status === 'connecting' ? undefined : 'feed-alert'}>
+              {feedStatus[status]}{savedNote}
+            </p>
           </div>
           <Doko size={88} />
         </header>
 
-        <div role="status" className={notice ? 'alert-card' : 'sr-only'}>{notice}</div>
-        {notice && <button className="button dismiss" type="button" onClick={() => setNotice('')}>Dismiss alert</button>}
+        <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+          {spokenNotice && <span key={spokenNotice.id} lang={spokenNotice.lang}>{spokenNotice.text}</span>}
+        </div>
+        {(view === 'home' || view === 'status') && <>
+          {(station || view === 'status') && (
+            <button className="board-control" type="button"
+              disabled={!fresh && !pausedBoard} onClick={toggleBoardUpdates}>
+              {pausedBoard ? 'Resume board updates' : 'Pause board updates'}
+            </button>
+          )}
+          <p role="status" className={watchFeedback ? 'board-feedback' : 'sr-only'}>{watchFeedback}</p>
+        </>}
 
         {view === 'home' && <>
           <section className="trip-card" aria-labelledby="board-title">
@@ -370,11 +894,21 @@ export default function App() {
               <option value="">Select a station</option>
               {stations.map(item => <option key={item.id} value={item.id}>{item.name} · {item.lines.join(', ')}</option>)}
             </select>
-            {stationId && !station && <p>{stations.some(item => item.id === stationId)
-              ? 'Waiting for station details…' : 'This station is currently unavailable.'}</p>}
+            {stationId && !station && <p>{!stations.some(item => item.id === stationId)
+              ? 'This station is currently unavailable.'
+              : offlineBoard ? 'Doko has no saved details for this station.' : 'Waiting for station details…'}</p>}
             {station && <>
               <h3>Arrivals at {station.name}</h3>
-              {!fresh ? <p>Waiting for current arrivals.</p> : station.arrivals.length ? (
+              {!boardFresh ? estimatedArrivals.length && arrivalsSavedAt !== null ? <>
+                <p>Estimated from the update at {clockTime(arrivalsSavedAt)}. Check the station screens.</p>
+                <ul className="data-list">{estimatedArrivals.map(arrival => (
+                  <li key={arrival.vehicle}>
+                    <b>{arrival.line} · {arrival.vehicle}</b>
+                    {arrival.destination && <span>Towards {stationName(arrival.destination)}</span>}
+                    <span>About {clockTime(arrival.expected, true)} (estimate)</span>
+                  </li>
+                ))}</ul>
+              </> : <p>Waiting for current arrivals.</p> : station.arrivals.length ? (
                 <ul className="data-list">{station.arrivals.map(arrival => (
                   <li key={arrival.vehicle}>
                     <b>{arrival.line} · {arrival.vehicle}</b>
@@ -392,18 +926,19 @@ export default function App() {
                 {matchingVehicles.map(vehicle => <option key={vehicle.id}>{vehicle.id}</option>)}
               </select>
               <button className="button full" type="button"
-                disabled={!monitoring && (!fresh || !station.open || !matchingVehicles.some(vehicle => vehicle.id === vehicleId))}
+                disabled={!monitoring && !estimatedArrivals.some(arrival => arrival.vehicle === vehicleId)
+                  && (!fresh || !liveStation?.open || !matchingVehicles.some(vehicle => vehicle.id === vehicleId))}
                 onClick={() => monitoring ? stopMonitoring() : setMonitoring(true)}>
                 <Icon name="bell" size={20} />{monitoring ? 'Stop arrival alerts' : 'Start arrival alerts'}
               </button>
-              {monitoring && <p role="status">{fresh && streamReady ? 'Watching this vehicle. Keep Doko open for alerts.' : 'Waiting for the live alert connection.'}</p>}
+              {monitoring && <p role="status">{watchStatus}</p>}
             </>}
           </section>
 
           {station && <>
             <section className="section-block" aria-labelledby="announcements-title">
               <h2 id="announcements-title">Station announcements</h2>
-              {!fresh ? <p>Waiting for current announcements.</p> : station.messages.length ? (
+              {!boardFresh ? <p>Waiting for current announcements.</p> : station.messages.length ? (
                 <ul className="data-list">{station.messages.map(message => (
                   <li key={message.key}>
                     {message.severity === 'warn' && <Status kind="warning">Warning</Status>}
@@ -416,15 +951,12 @@ export default function App() {
             </section>
             <section className="section-block" aria-labelledby="equipment-title">
               <h2 id="equipment-title">Lifts and escalators</h2>
-              {!fresh && <p>Last reported equipment status.</p>}
+              {!boardFresh && <p>Last reported equipment status.</p>}
               {station.equipment.length ? <ul className="data-list">{station.equipment.map(item => (
                 <li key={item.id}><b>{item.label}</b><Status kind={item.ok ? 'ok' : 'warning'}>{item.ok ? 'Working' : 'Out of service'}</Status></li>
               ))}</ul> : <p>The provider lists no equipment at this station.</p>}
               <button className="button full" type="button" disabled={!fresh && !watchStation}
-                onClick={() => {
-                  if (watchStation) setStationStreamReady(false)
-                  setWatchStation(!watchStation)
-                }}>
+                onClick={() => setWatchStation(!watchStation)}>
                 <Icon name="bell" size={20} />{watchStation ? 'Stop station alerts' : 'Watch station disruptions'}
               </button>
               {watchStation && <p role="status">{fresh && stationStreamReady
@@ -432,7 +964,7 @@ export default function App() {
             </section>
             <section className="section-block" aria-labelledby="transfers-title">
               <h2 id="transfers-title">Walking transfers</h2>
-              {!fresh ? <p>Waiting for current transfer status.</p> : stationTransfers.length ? (
+              {!boardFresh ? <p>Waiting for current transfer status.</p> : stationTransfers.length ? (
                 <ul className="data-list">{stationTransfers.map(transfer => (
                   <li key={transfer.from + ':' + transfer.to}>
                     <b>{stationName(transfer.from === stationId ? transfer.to : transfer.from)}</b>
@@ -447,7 +979,7 @@ export default function App() {
         </>}
 
         {view === 'status' && <>
-          {!fresh && stations.length > 0 && <p>Last reported station status.</p>}
+          {!boardFresh && stations.length > 0 && <p>Last reported station status.</p>}
           <ul className="data-list">{stations.map(item => (
             <li key={item.id}>
               <button className="station-link" type="button" onClick={() => selectStation(item.id)}>{item.name}</button>
@@ -459,7 +991,7 @@ export default function App() {
           ))}</ul>
           <section className="section-block" aria-labelledby="disruptions-title">
             <h2 id="disruptions-title">Vehicle disruptions</h2>
-            {!fresh || !disruptions ? <p>Waiting for current vehicle status.</p>
+            {!boardFresh || !disruptions ? <p>Waiting for current vehicle status.</p>
               : disruptions.vehicles_broken.length || disruptions.doors_jammed.length ? (
                 <ul className="data-list">
                   {disruptions.vehicles_broken.map(item => (
@@ -474,28 +1006,87 @@ export default function App() {
           </section>
         </>}
 
+        {view === 'alerts' && (
+          <section aria-labelledby="history-heading">
+            <h2 id="history-heading">Recent alerts</h2>
+            {history.length ? (
+              <ol className="data-list">
+                {history.map(entry => (
+                  <li key={entry.id}>
+                    <time dateTime={new Date(entry.time).toISOString()}>
+                      {new Date(entry.time).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}
+                    </time>
+                    <span lang={entry.lang}>{entry.text}</span>
+                  </li>
+                ))}
+              </ol>
+            ) : <p>No alerts in this tab yet.</p>}
+          </section>
+        )}
+
         {view === 'settings' && (
           <section className="settings-section">
             <h2>Alerts and display</h2>
             {'vibrate' in navigator ? (
-              <Toggle checked={vibration} label="Vibration alerts" onChange={() => setVibration(!vibration)} />
+              <Toggle checked={preferences.vibration} label="Vibration alerts"
+                onChange={() => updatePreferences({ vibration: !preferences.vibration })} />
             ) : <p>This browser does not support vibration.</p>}
-            <Toggle checked={dark} label="Dark mode" onChange={() => setDark(!dark)} />
-            <Toggle checked={largeText} label="Larger text" onChange={() => setLargeText(!largeText)} />
+            <Toggle checked={preferences.systemNotifications} label="Notifications when Doko is in the background"
+              onChange={() => void toggleSystemNotifications()} />
+            <p role="status" className={notificationFeedback ? 'setting-note' : 'sr-only'}>{notificationFeedback}</p>
+            {preferences.systemNotifications && pushNotes[pushState] && <p className="setting-note">{pushNotes[pushState]}</p>}
+            {wakeLock.supported && (
+              <Toggle checked={preferences.keepScreenOn} label="Keep the screen on while watching"
+                onChange={() => updatePreferences({ keepScreenOn: !preferences.keepScreenOn })} />
+            )}
+            <Toggle checked={preferences.dark} label="Dark mode"
+              onChange={() => updatePreferences({ dark: !preferences.dark })} />
+            <Toggle checked={preferences.largeText} label="Larger text"
+              onChange={() => updatePreferences({ largeText: !preferences.largeText })} />
+            <label htmlFor="announcement-language">Live station announcement language</label>
+            <select id="announcement-language" value={preferences.announcementLanguage}
+              onChange={event => updatePreferences({ announcementLanguage: event.target.value === 'el' ? 'el' : 'en' })}>
+              <option value="en" lang="en">English</option>
+              <option value="el" lang="el">Ελληνικά</option>
+            </select>
+          </section>
+        )}
+        {view === 'settings' && (
+          <section className="settings-section" aria-labelledby="offline-heading">
+            <h2 id="offline-heading">Without a connection</h2>
+            <p>In the metro, or anywhere without signal, Doko keeps the last board it saw and shows when it saw it.
+              If you watch a vehicle, Doko estimates when it arrives and alerts you then, marked as an estimate.
+              When the connection returns, Doko tells you what you missed.</p>
           </section>
         )}
       </main>
-      <nav aria-label="Primary" className="bottom-nav">
-        {([
-          ['home', 'home', 'Station board'],
-          ['status', 'map', 'Station status'],
-          ['settings', 'settings', 'Settings'],
-        ] as const).map(([id, icon, label]) => (
-          <button aria-current={view === id ? 'page' : undefined} key={id} onClick={() => go(id)} type="button">
-            <Icon name={icon} size={22} /><span>{label}</span>
-          </button>
-        ))}
-      </nav>
+      <div className="bottom-bar">
+        {showPreview && notice && (
+          <div className="alert-strip">
+            <button className="alert-preview" type="button" onClick={() => go('alerts')}>
+              <b>New alert</b>
+              <span lang={notice.lang}>{notice.text}</span>
+            </button>
+            <button className="dismiss-alert" type="button" onClick={() => {
+              alertsButton.current?.focus({ preventScroll: true })
+              setShowPreview(false)
+            }} aria-label="Dismiss alert">Dismiss</button>
+          </div>
+        )}
+        <nav aria-label="Primary" className="bottom-nav">
+          {([
+            ['home', 'home', 'Station board'],
+            ['status', 'map', 'Station status'],
+            ['alerts', 'bell', 'Alerts'],
+            ['settings', 'settings', 'Settings'],
+          ] as const).map(([id, icon, label]) => (
+            <button aria-current={view === id ? 'page' : undefined} key={id} ref={id === 'alerts' ? alertsButton : undefined}
+              onClick={() => go(id)} type="button">
+              <Icon name={icon} size={22} /><span>{label}</span>
+            </button>
+          ))}
+        </nav>
+      </div>
     </div>
   )
 }

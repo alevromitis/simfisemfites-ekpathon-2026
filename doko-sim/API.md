@@ -75,7 +75,7 @@ es.addEventListener('doko', async ev => {
 });
 ```
 `providerNow` is `data_as_of` from `GET /health`, advanced locally. The `tag` replaces the "approaching" notification with the "arrived" one for the same vehicle and stop, so the lock screen does not stack them.
-Limitation: the stream only reaches an app that is open. Background delivery needs Web Push (VAPID), see HANDOFF next steps.
+The stream only reaches an app that is open. For alerts while the app is closed or offline, see Web Push below.
 
 ### Station messages (text for what stations announce)
 Stations show and announce messages about their vehicles ("Metro M1 to Omonia is approaching", "Doors are open. Mind the gap", "Service is disrupted"). Riders who cannot hear them get the same text here. Each message has English `text` and Greek `text_el`.
@@ -107,6 +107,18 @@ Closures and breakdowns carry a `reason` (for example `flooding`, `brake fault`)
 
 ### Metrics record
 `{id, faults, repairs, down_ms, observed_ms, uptime_pct, mttr_ms, mtbf_ms, down_now, reasons}`. The per-station and per-vehicle views rename these (`closures`, `breakdowns`, `open_pct`, ...) and add `incidents` (outages plus equipment or door faults), which is the sort key. All times are in milliseconds of provider time, so they stay consistent when the virtual network runs faster than real time.
+
+### Web Push (alerts while the app is closed or offline)
+
+The server can send alerts through the browser's push service (RFC 8030, encrypted per RFC 8291, signed with VAPID per RFC 8292), so a rider gets them when Doko is closed or the phone was offline, for example in a metro tunnel. The push service holds a message until the phone reconnects or its TTL ends. Code: `server/push.js` (no dependencies).
+
+- `GET /api/v1/push` returns `{enabled, public_key, stable_key}`. `public_key` is the VAPID key for `pushManager.subscribe({applicationServerKey})`. `stable_key: false` means the server makes new keys at each start; apps then subscribe again on their next connection.
+- `POST /api/v1/push/subscribe` with `{subscription: PushSubscription.toJSON(), watches: [{station, vehicle?, types: [...]}], vibrate?}`. The watches replace earlier ones for that subscription, up to 10. An empty list removes it. Only event types with `push: true` in `sensors.json` are accepted. Endpoints must be HTTPS on a known push service (Google, Mozilla, Microsoft, Apple).
+- `POST /api/v1/push/unsubscribe` with `{endpoint}`.
+
+Each message is the event as JSON: `{id, ts, type, severity, msg, station, vehicle, destination_name, vibrate}`. The TTL is in real seconds: an approach alert lasts until its `valid_until` (converted from provider time with the measured clock rate), an arrival 10 minutes, station and lift changes 1 hour. The RFC 8030 `Topic` is the vehicle at the station, the lift, or the station, so a newer undelivered alert replaces an older one. An arrival ends that vehicle watch. Limits: 1000 subscriptions, 30 messages per subscription per minute. Subscriptions are kept in memory only.
+
+Keys: print a pair with `node server/push.js` and set `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`. `VAPID_SUBJECT` (default `mailto:doko@example.com`) is the contact the push services see.
 
 ## Ingest API (for providers)
 Every call needs header `x-ingest-key`. A provider is any program that does these three things. Nothing else in the server is specific to the virtual network.

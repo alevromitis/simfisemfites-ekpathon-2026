@@ -6,6 +6,7 @@ const http = require('http'), fs = require('fs'), path = require('path');
 const PORT = +process.env.PORT || 8080, KEY = process.env.INGEST_KEY || 'dev-key';
 const FILE = process.env.DATA_FILE || path.join(__dirname, 'data.json');
 const S = { net: null, sens: null, st: {}, eqInfo: {}, eq: {}, doors: {}, sst: {}, vst: {}, vline: {}, vehicles: {}, arrivals: {}, msgs: {}, snapTs: 0, events: [], seq: 0, clock: 0, metrics: { equipment: {}, door: {}, station: {}, vehicle: {} } };
+const webPush = require('./push.js');   /* Web Push: alerts for riders whose Doko is closed or offline (see API.md) */
 
 /* ---------- persistence ---------- */
 try { Object.assign(S, JSON.parse(fs.readFileSync(FILE, 'utf8'))); index(); } catch (_) {}
@@ -88,6 +89,7 @@ function ingestEvent(raw) {
   }
   S.events.push(e); if (S.events.length > 1000) S.events.shift();
   clients.forEach(c => { if (match(c, e)) c.res.write(`id: ${e.id}\nevent: doko\ndata: ${JSON.stringify(e)}\n\n`); });
+  webPush.dispatch(e, S.clock);
   return e;
 }
 
@@ -120,7 +122,8 @@ route('POST', '/ingest/snapshot', ({ body }) => {
 
 route('GET', API, () => ({ name: 'Doko API', version: 1, endpoints: [
   'GET /api/v1/health', 'GET /api/v1/network', 'GET /api/v1/stations', 'GET /api/v1/stations/:id', 'GET /api/v1/vehicles', 'GET /api/v1/approaching?station=&line=&vehicle=&within_s=', 'GET /api/v1/messages?station=&line=&vehicle=&topic=', 'GET /api/v1/stations/:id/messages', 'GET /api/v1/transfers',
-  'GET /api/v1/status', 'GET /api/v1/events?since=&limit=&station=&vehicle=&line=&type=', 'GET /api/v1/stream?station=A,B&vehicle=X&line=M1&type=vehicle.approaching  (SSE)', 'GET /api/v1/metrics', 'GET /api/v1/metrics/:kind  (stations|vehicles|lines|equipment|doors)', 'GET /metrics  (Prometheus text format)'] }));
+  'GET /api/v1/status', 'GET /api/v1/events?since=&limit=&station=&vehicle=&line=&type=', 'GET /api/v1/stream?station=A,B&vehicle=X&line=M1&type=vehicle.approaching  (SSE)', 'GET /api/v1/metrics', 'GET /api/v1/metrics/:kind  (stations|vehicles|lines|equipment|doors)', 'GET /metrics  (Prometheus text format)',
+  'GET /api/v1/push', 'POST /api/v1/push/subscribe', 'POST /api/v1/push/unsubscribe'] }));
 route('GET', API + '/health', () => ({ ok: true, provider_registered: !!S.net, data_as_of: S.clock || null, last_snapshot: S.snapTs || null, events: S.seq }));
 route('GET', API + '/network', () => { need(); return { network: S.net, equipment_sensors: S.sens.equipment_sensors, event_types: S.sens.event_types }; });
 route('GET', API + '/stations', () => { need(); return S.net.stations.map(s => { const v = stationView(s.id); return { id: s.id, name: s.name, name_el: s.name_el, mode: s.mode, lines: s.lines, open: v.open, closed_reason: v.closed_reason, accessible: v.accessible, step_free_ok: v.step_free_ok, equipment_out: v.equipment.filter(q => !q.ok).length }; }); });
@@ -200,6 +203,7 @@ route('GET', API + '/stream', ({ req, res, q }) => {
   return undefined;
 });
 setInterval(() => clients.forEach(c => c.res.write(': hb\n\n')), 20000);
+webPush.attach({ route, API, need, fail, S });
 
 http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') { res.writeHead(204, CORS); return res.end(); }
