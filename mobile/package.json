@@ -1,0 +1,28 @@
+{
+  "name": "doko-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Capacitor wrapper that turns the Doko web app into an Android / iPhone app",
+  "scripts": {
+    "web": "node scripts/sync-web.mjs",
+    "add:android": "cap add android && node scripts/configure-native.mjs && npm run sync",
+    "add:ios": "cap add ios && node scripts/configure-native.mjs && npm run sync",
+    "sync": "npm run web && cap sync",
+    "android": "npm run sync && cap open android",
+    "ios": "npm run sync && cap open ios",
+    "dev:android": "DOKO_DEV=1 npm run sync && cap run android",
+    "dev:ios": "DOKO_DEV=1 npm run sync && cap run ios"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.0.0",
+    "@capacitor/core": "^8.0.0",
+    "@capacitor/geolocation": "^8.0.0",
+    "@capacitor/haptics": "^8.0.0",
+    "@capacitor/ios": "^8.0.0",
+    "@capacitor/local-notifications": "^8.0.0",
+    "@capacitor/screen-orientation": "^8.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.0.0"
+  }
+}

@@ -12,7 +12,7 @@ export class ApiError extends Error {
 }
 
 export async function api(path, params = {}, { signal, timeout = 20000 } = {}) {
-  const url = new URL(path, location.origin);
+  const url = new URL(path, window.DOKO_API_BASE || location.origin); // the phone app sets DOKO_API_BASE
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, v);
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeout);

@@ -2,7 +2,7 @@ import { h, icon, sr } from '../util.js';
 import { t, lang } from '../i18n.js';
 import { state, setSetting, resetAll } from '../store.js';
 import { section, announce } from '../ui.js';
-import { PATTERNS, canVibrate, vibrate, alertUser, requestNotifications, startEngine } from '../alerts.js';
+import { PATTERNS, canVibrate, vibrate, alertUser, requestNotifications, notificationStatus, startEngine } from '../alerts.js';
 import { relang } from '../app.js';
 import { demoData } from '../api.js';
 
@@ -53,16 +53,16 @@ export async function render(ctx) {
   const patterns = [['bus', 'patBus'], ['prepare', 'patPrepare'], ['getoff', 'patGetoff'], ['lift', 'patLift'], ['news', 'patNews'], ['problem', 'patProblem']];
   const notifStatus = h('p', { class: 'hint', role: 'status' });
   const notifBtn = h('button', { type: 'button', class: 'btn' }, icon('🔔'), ' ', t('notifyEnable'));
-  const showNotif = () => {
-    if (!('Notification' in window)) { notifStatus.textContent = t('notifyUnsupported'); notifBtn.hidden = true; return; }
-    const p = Notification.permission;
+  const showNotif = async () => {
+    const p = await notificationStatus();
+    if (p === 'unsupported') { notifStatus.textContent = t('notifyUnsupported'); notifBtn.hidden = true; return; }
     notifStatus.textContent = p === 'granted' ? t('notifyGranted') : p === 'denied' ? t('notifyDenied') : '';
     notifBtn.hidden = p !== 'default';
   };
   notifBtn.addEventListener('click', async () => {
     await requestNotifications();
     const hadFocus = document.activeElement === notifBtn;
-    showNotif();
+    await showNotif();
     if (hadFocus && notifBtn.hidden) notifStatus.focus();
   });
   notifStatus.tabIndex = -1;

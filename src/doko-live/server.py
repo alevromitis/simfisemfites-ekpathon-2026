@@ -418,6 +418,9 @@ CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; "
        "form-action 'self'; frame-ancestors 'none'")
 
 
+APP_ORIGINS = {"capacitor://localhost", "https://localhost", "http://localhost", "ionic://localhost"}
+
+
 class Handler(SimpleHTTPRequestHandler):
     server_version = "DokoLocal/1.0"
     extensions_map = {
@@ -442,7 +445,12 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "same-origin")
         self.send_header("Permissions-Policy", "geolocation=(self), camera=(), microphone=()")
-        if not getattr(self, "path", "").startswith("/api/"):
+        if getattr(self, "path", "").startswith("/api/"):
+            origin = self.headers.get("Origin") if getattr(self, "headers", None) else None
+            if origin in APP_ORIGINS:  # the Capacitor phone app calls this server from its own origin
+                self.send_header("Access-Control-Allow-Origin", origin)
+                self.send_header("Vary", "Origin")
+        else:
             self.send_header("Content-Security-Policy", CSP)
             self.send_header("Cache-Control", "no-cache")
         super().end_headers()

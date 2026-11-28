@@ -11,7 +11,7 @@ Doko gives Athens transit riders visual and vibration alerts for bus arrivals an
 python3 src/doko-live/server.py --demo
 ```
 
-Open [Doko on localhost](http://localhost:8787/) after starting the server. See the [demo guide](src/doko-live/README.md) and [accessibility and transport standards](src/doko-live/STANDARDS.md).
+Open [Doko on localhost](http://localhost:8787/) after starting the server, or [the offline metro finder](http://localhost:8787/metro.html), the phone app's front screen (see [mobile/](mobile/README.md)). See the [demo guide](src/doko-live/README.md) and [accessibility and transport standards](src/doko-live/STANDARDS.md).
 
 ## Team
 

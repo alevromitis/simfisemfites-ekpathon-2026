@@ -10,6 +10,7 @@ import { getArrivals, getLifts, getNews, getLines } from './api.js';
 import { dokoSvg } from './mascot.js';
 import { announceNow, announce, etaText } from './ui.js';
 import { uid, linesInText, stripAccents } from './util.js';
+import { native } from './native.js';
 
 export const PATTERNS = {
   bus: [150, 120, 150],                          // two short
@@ -20,10 +21,12 @@ export const PATTERNS = {
   problem: [1000],                               // one long
   test: [150, 120, 150],
 };
-export const canVibrate = () => typeof navigator.vibrate === 'function';
+export const canVibrate = () => native.isNative || typeof navigator.vibrate === 'function';
 export function vibrate(kind, force = false) {
   if ((!state.settings.vibrate && !force) || !canVibrate()) return false;
-  try { return navigator.vibrate(PATTERNS[kind] || PATTERNS.test); } catch { return false; }
+  const pattern = PATTERNS[kind] || PATTERNS.test;
+  if (native.isNative) return native.vibratePattern(pattern);
+  try { return navigator.vibrate(pattern); } catch { return false; }
 }
 
 // ------------------------------------------------------------ page title cue
@@ -68,6 +71,7 @@ function flash(bad) {
 }
 
 async function notifySystem(text, kind) {
+  if (native.isNative) { if (document.hidden && state.settings.notify !== false) native.notify('Doko', text, kind); return; }
   if (!('Notification' in window) || Notification.permission !== 'granted' || !document.hidden) return;
   const opts = { body: text, tag: 'doko-' + kind, silent: true, icon: '/icon.svg', lang: lang() };
   try {
@@ -127,10 +131,16 @@ export function initBanner() {
 
 // ------------------------------------------------------------ notifications permission
 export async function registerWorker() {
+  if (native.isNative) return native.init(); // the app has its own notifications, no service worker needed
   if (!('serviceWorker' in navigator) || !window.isSecureContext) return;
   try { await navigator.serviceWorker.register('/sw.js'); } catch { /* optional */ }
 }
+export async function notificationStatus() {
+  if (native.isNative) return native.notifyPermission();
+  return 'Notification' in window ? Notification.permission : 'unsupported';
+}
 export async function requestNotifications() {
+  if (native.isNative) return native.requestNotifyPermission();
   if (!('Notification' in window)) return 'unsupported';
   try { return await Notification.requestPermission(); } catch { return Notification.permission; }
 }
