@@ -26,5 +26,12 @@ Reviewed 28 November 2026 for the browser-based ΕΚΠΑthon demo.
 - Isolated Chromium and axe-core reported zero violations in 12 views in each language. Each view fit a 320 CSS pixel viewport at 100% and 200% app text size. The bundled contrast checker passed for light, dark and high-contrast themes.
 - Browser runs exercised keyboard skip and focus recovery, sample arrival and get-off alerts, address validation, direct trip planning, timetable changes, lift watches and pause. The demo made zero requests outside its own server. Live endpoint checks reached ΟΑΣΑ and STASY. Controlled browser tests also exercised stale arrivals, notification delivery and GPS accuracy checks.
 - A prior desktop Orca test delivered the Greek test alert to speech output. Physical-device testing remains open.
+- Rider reports were added on 28 November 2026 and checked in a browser, but **not with axe-core**.
+  - **The two-tab flow worked:** a report, then an alert in the watching tab, then "works now", then the "fixed" alert in the watching tab.
+  - **Keyboard focus:** it stayed on the control that was used, or moved to the station's alert button when that control disappeared.
+  - **Labels and states:** answer buttons have a group label ("Still broken?") and expose `aria-pressed`. Feedback is both visible and announced.
+  - **Layout:** no horizontal overflow at 320 px at 100% and 200% text size.
+  - **Contrast:** new borders on the report box measure above 3:1 in all three themes.
+  - **Server:** it rejected writes from other sites (403), non-JSON writes (415), oversized or invalid bodies (400) and quick repeat reports (429).
 
 Automated checks cover part of WCAG. The demo uses WCAG 2.2 AA as a target and makes no conformance or certification claim. Complete representative rider testing on physical devices and broader assistive-technology testing before making a conformance claim. Physical vibration patterns, Android TalkBack, iOS VoiceOver and real journeys with weak GPS remain to be evaluated.

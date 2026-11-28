@@ -15,6 +15,9 @@ Endpoints (all return JSON {"data": ..., "fetchedAt": ms, "stale": bool}):
     /api/alerts?lang=el|en                ΟΑΣΑ service announcements, as plain text
     /api/lifts                            STASY metro lift status (scraped)
     /api/geocode?q=<text>&lang=el|en      address / place search (OpenStreetMap Nominatim)
+    /api/reports                          rider reports (lift / escalator / closed station), live and demo
+    POST /api/reports        {kind, station, device}       report a problem (or confirm an existing one)
+    POST /api/reports/vote   {id, vote: yes|no, device}    "still broken?" answer
     /api/health
 """
 from __future__ import annotations
@@ -23,9 +26,11 @@ import argparse
 import html
 import json
 import re
+import secrets
 import sys
 import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -340,6 +345,128 @@ def lifts():
     return CACHE.fetch("lifts", 180, load)
 
 
+# ---------------------------------------------------------------- rider reports
+# Waze-style crowd reports (see docs/doko-crowdsourcing.md): a rider reports a broken lift or
+# escalator, or a closed station, with one tap; riders who pass answer "still broken?".
+# Reports live in memory only: nothing is written to disk, and a restart clears them.
+REPORT_TTL = {"lift": 3 * 3600, "escalator": 3 * 3600, "closed": 3600}  # seconds after the last "still broken"
+REPORT_CLEAR_VOTES = 2        # this many "it works now" answers remove a report (Waze used 2 in 2016)
+REPORT_CONFIRMED = 2          # riders (reporter included) before a report shows as confirmed
+REPORT_GAP = 60               # seconds between new reports from one device (Waze asks for 1 a minute)
+REPORT_MAX = 300              # active reports at once, so a flood cannot exhaust memory
+DEVICE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
+REPORT_ID = re.compile(r"^[A-Za-z0-9_-]{6,32}$")
+
+
+class TooMany(Exception):
+    pass
+
+
+def station_key(name: str) -> str:
+    s = "".join(c for c in unicodedata.normalize("NFD", name) if not unicodedata.combining(c))
+    return re.sub(r"[\W_]+", "", s.casefold())
+
+
+class Reports:
+    """Thread-safe store. Devices are random IDs made by the app; they are never sent back out."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._active: dict[str, dict] = {}
+        self._cleared: list[dict] = []  # recently fixed, so watchers can hear "it works again"
+        self._last_new: dict[str, float] = {}
+
+    @staticmethod
+    def _check_device(device) -> str:
+        if not isinstance(device, str) or not DEVICE.match(device):
+            raise ValueError("bad device id")
+        return device
+
+    def _prune(self, now: float):
+        for rid, r in list(self._active.items()):
+            if now - max(r["yes"].values(), default=r["created"]) > REPORT_TTL[r["kind"]]:
+                del self._active[rid]  # expired: nobody confirmed it for a while, so drop it quietly
+        self._cleared = [c for c in self._cleared if now - c["at"] < 3600]
+        for dev, at in list(self._last_new.items()):
+            if now - at > REPORT_GAP:
+                del self._last_new[dev]
+
+    @staticmethod
+    def _public(r: dict) -> dict:
+        last = max(r["yes"].values(), default=r["created"])
+        return {
+            "id": r["id"], "kind": r["kind"], "station": r["station"],
+            "created": int(r["created"] * 1000), "lastConfirmed": int(last * 1000),
+            "riders": len(r["yes"]), "fixedVotes": len(r["no"]),
+            "confirmed": len(r["yes"]) >= REPORT_CONFIRMED,
+            "expires": int((last + REPORT_TTL[r["kind"]]) * 1000),
+        }
+
+    def snapshot(self) -> dict:
+        now = time.time()
+        with self._lock:
+            self._prune(now)
+            active = sorted((self._public(r) for r in self._active.values()), key=lambda r: -r["lastConfirmed"])
+            cleared = [{k: c[k] for k in ("id", "kind", "station")} | {"at": int(c["at"] * 1000)} for c in self._cleared]
+        return {"active": active, "cleared": cleared,
+                "rules": {"clearVotes": REPORT_CLEAR_VOTES, "confirmed": REPORT_CONFIRMED,
+                          "ttlMinutes": {k: v // 60 for k, v in REPORT_TTL.items()}}}
+
+    def add(self, kind, station, device, now: float | None = None) -> dict:
+        now = time.time() if now is None else now
+        if kind not in REPORT_TTL:
+            raise ValueError("unknown report kind")
+        if not isinstance(station, str):
+            raise ValueError("bad station")
+        station = re.sub(r"\s+", " ", station).strip()
+        if not (1 <= len(station) <= 80) or any(unicodedata.category(c).startswith("C") for c in station):
+            raise ValueError("bad station")
+        device = self._check_device(device)
+        key = station_key(station)
+        with self._lock:
+            self._prune(now)
+            same = next((r for r in self._active.values() if r["key"] == key and r["kind"] == kind), None)
+            if same:  # already reported: count this as a "still broken" answer instead of a duplicate
+                same["no"].pop(device, None)
+                same["yes"][device] = now
+                return {"report": self._public(same), "merged": True}
+            if device in self._last_new:
+                raise TooMany("one new report a minute, please")
+            if len(self._active) >= REPORT_MAX:
+                raise TooMany("too many open reports")
+            rid = secrets.token_urlsafe(9)
+            self._active[rid] = {"id": rid, "kind": kind, "station": station, "key": key, "created": now,
+                                 "reporter": device, "yes": {device: now}, "no": {}}
+            self._last_new[device] = now
+            return {"report": self._public(self._active[rid]), "merged": False}
+
+    def vote(self, rid, vote, device, now: float | None = None) -> dict:
+        now = time.time() if now is None else now
+        if not isinstance(rid, str) or not REPORT_ID.match(rid):
+            raise ValueError("bad report id")
+        if vote not in ("yes", "no"):
+            raise ValueError("vote must be yes or no")
+        device = self._check_device(device)
+        with self._lock:
+            self._prune(now)
+            r = self._active.get(rid)
+            if r is None:
+                return {"report": None, "cleared": True}  # already fixed or expired: nothing to answer
+            mine, other = (r["yes"], r["no"]) if vote == "yes" else (r["no"], r["yes"])
+            other.pop(device, None)
+            mine[device] = now
+            # Cleared when enough riders say it works, or when nobody still says it is broken
+            # (e.g. the only reporter taps "it works now").
+            if len(r["no"]) >= REPORT_CLEAR_VOTES or not r["yes"]:
+                del self._active[rid]
+                self._cleared.append({"id": rid, "kind": r["kind"], "station": r["station"], "at": now})
+                return {"report": None, "cleared": True}
+            return {"report": self._public(r), "cleared": False}
+
+
+REPORTS = Reports()
+
+
 # ---------------------------------------------------------------- geocoding
 _geo_lock = threading.Lock()
 _geo_last = [0.0]
@@ -473,6 +600,8 @@ class Handler(SimpleHTTPRequestHandler):
         if not parts.path.startswith("/api/"):
             return super().do_GET()
         q = {k: v[0] for k, v in urllib.parse.parse_qs(parts.query).items()}
+        if parts.path == "/api/reports":  # the same in-memory store in live and demo mode
+            return self.send_json(200, {"data": REPORTS.snapshot(), "fetchedAt": int(time.time() * 1000), "stale": False})
         if self.server.demo_payload:
             try:
                 return self.send_json(200, self.server.demo_payload(parts.path, q))
@@ -501,6 +630,64 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_json(500, {"error": "internal", "message": "Unexpected error"})
         self.send_json(200, {"data": data, "fetchedAt": int(fetched * 1000), "stale": stale})
 
+    def _origin_allowed(self) -> bool:
+        """Writes come from Doko itself: same origin, or the phone app. Blocks other sites posting to localhost."""
+        origin = self.headers.get("Origin")
+        if origin is None or origin in APP_ORIGINS:
+            return True
+        return urllib.parse.urlsplit(origin).netloc == self.headers.get("Host", "")
+
+    def do_OPTIONS(self):  # CORS preflight for the phone app's JSON POSTs
+        if not self.path.startswith("/api/reports"):
+            self.send_error(404, "Not found")
+            return
+        self.send_response(204)
+        if self.headers.get("Origin") in APP_ORIGINS:
+            self.send_header("Access-Control-Allow-Methods", "GET, POST")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Access-Control-Max-Age", "600")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def do_POST(self):
+        path = urllib.parse.urlsplit(self.path).path
+        if path not in ("/api/reports", "/api/reports/vote"):
+            return self.send_json(404, {"error": "not_found", "message": "No such endpoint"})
+        if not self._origin_allowed():
+            return self.send_json(403, {"error": "forbidden", "message": "Reports come from the Doko app only"})
+        if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
+            return self.send_json(415, {"error": "bad_request", "message": "Send JSON"})
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = -1
+        if not (0 < length <= 2048):
+            return self.send_json(400, {"error": "bad_request", "message": "Body must be 1 to 2048 bytes"})
+        try:
+            body = json.loads(self.rfile.read(length).decode("utf-8"))
+            if not isinstance(body, dict):
+                raise ValueError("body must be an object")
+            if path == "/api/reports":
+                data = REPORTS.add(body.get("kind"), body.get("station"), body.get("device"))
+            else:
+                data = REPORTS.vote(body.get("id"), body.get("vote"), body.get("device"))
+        except TooMany as e:
+            return self.send_json(429, {"error": "too_many", "message": str(e)})
+        except (ValueError, UnicodeDecodeError) as e:  # json.JSONDecodeError is a ValueError
+            return self.send_json(400, {"error": "bad_request", "message": str(e)})
+        except Exception as e:
+            self.log_error("internal error %s: %r", path, e)
+            return self.send_json(500, {"error": "internal", "message": "Unexpected error"})
+        self.send_json(200, {"data": data, "fetchedAt": int(time.time() * 1000), "stale": False})
+
+
+def seed_demo_reports():
+    """One sample rider report, so the Metro lifts page shows the feature before anyone taps."""
+    now = time.time()
+    REPORTS.add("escalator", "ΣΥΝΤΑΓΜΑ", "demo-rider-one", now - 14 * 60)
+    REPORTS.add("escalator", "ΣΥΝΤΑΓΜΑ", "demo-rider-two", now - 6 * 60)  # a second rider confirms it
+    REPORTS._last_new.clear()
+
 
 def main():
     ap = argparse.ArgumentParser(description="Doko local server")
@@ -513,6 +700,7 @@ def main():
     if args.demo:
         from demo_data import payload
         demo_payload = payload
+        seed_demo_reports()
     httpd = ThreadingHTTPServer((args.host, args.port), Handler)
     httpd.daemon_threads = True
     httpd.verbose = args.verbose

@@ -36,6 +36,8 @@ export function loadState(demoData) {
     watches: Array.isArray(raw.watches) ? raw.watches : [],
     log: Array.isArray(raw.log) ? raw.log : [],
     seenNews: Array.isArray(raw.seenNews) ? raw.seenNews : [],
+    // rider reports this phone sent or answered: {reportId: 'yes' | 'no'}
+    reportVotes: raw.reportVotes && typeof raw.reportVotes === 'object' && !Array.isArray(raw.reportVotes) ? raw.reportVotes : {},
   });
 }
 
@@ -59,6 +61,7 @@ export function save(topic) {
     localStorage.setItem(storageKey, JSON.stringify({
       v: 2, settings: changed, favStops: state.favStops, favLines: state.favLines,
       watches: state.watches, log: state.log.slice(0, 50), seenNews: state.seenNews.slice(-300),
+      reportVotes: Object.fromEntries(Object.entries(state.reportVotes).slice(-200)),
     }));
   } catch { /* storage full or blocked: keep working in memory */ }
   if (topic) emit(topic);
@@ -71,8 +74,10 @@ export function setSetting(key, value) {
 
 export function resetAll() {
   try { localStorage.removeItem(storageKey); } catch { /* ignore */ }
+  // The random rider-report device ID too (api.js); a new one is made after the next reload.
+  try { localStorage.removeItem('doko.device'); sessionStorage.removeItem('doko.device'); } catch { /* ignore */ }
   state.settings = { ...DEFAULT_SETTINGS };
-  state.favStops = []; state.favLines = []; state.watches = []; state.log = []; state.seenNews = [];
+  state.favStops = []; state.favLines = []; state.watches = []; state.log = []; state.seenNews = []; state.reportVotes = {};
   emit('settings'); emit('favs'); emit('watches'); emit('log');
 }
 

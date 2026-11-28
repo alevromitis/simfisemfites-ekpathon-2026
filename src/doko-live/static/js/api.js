@@ -11,19 +11,27 @@ export class ApiError extends Error {
   constructor(kind, message, status) { super(message); this.kind = kind; this.status = status; }
 }
 
-export async function api(path, params = {}, { signal, timeout = 20000 } = {}) {
+/** GET by default; passing `body` sends it as a JSON POST (only the rider-report endpoints accept that). */
+export async function api(path, params = {}, { signal, timeout = 20000, body: payload } = {}) {
   const url = new URL(path, window.DOKO_API_BASE || location.origin); // the phone app sets DOKO_API_BASE
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, v);
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeout);
   const relay = () => ctrl.abort();
   signal?.addEventListener('abort', relay);
+  const init = { signal: ctrl.signal, headers: { Accept: 'application/json' } };
+  if (payload !== undefined) {
+    init.method = 'POST';
+    init.headers['Content-Type'] = 'application/json';
+    init.body = JSON.stringify(payload);
+  }
   try {
-    const res = await fetch(url, { signal: ctrl.signal, headers: { Accept: 'application/json' } });
+    const res = await fetch(url, init);
     let body = null;
     try { body = await res.json(); } catch { /* not JSON */ }
     if (!res.ok || !body || !('data' in body)) {
-      const kind = res.status === 502 ? 'upstream' : res.status === 400 || res.status === 404 ? 'bad' : 'server';
+      const kind = res.status === 502 ? 'upstream' : res.status === 429 ? 'rate'
+        : res.status === 400 || res.status === 404 ? 'bad' : 'server';
       throw new ApiError(kind, body?.message || res.statusText, res.status);
     }
     return body; // {data, fetchedAt, stale}
@@ -141,5 +149,26 @@ export const getLifts = (force = false) => {
   return cached('lifts', () => api('/api/lifts'), 3 * 60e3);
 };
 export const geocode = (q, lang) => cached(`geo:${lang}:${q}`, async () => (await api('/api/geocode', { q, lang })).data, 3600e3);
+
+// ------------------------------------------------------------ rider reports
+// A random ID so one phone counts once ("one device, one vote"). It says nothing about the person.
+// In the demo it lives in sessionStorage, so each browser tab counts as a separate rider and two
+// tabs can play two phones. Elsewhere it lives in localStorage.
+let deviceId = null;
+function device() {
+  if (deviceId) return deviceId;
+  let store = null;
+  try { store = demoData ? window.sessionStorage : window.localStorage; } catch { /* storage blocked */ }
+  try { deviceId = store?.getItem('doko.device') || null; } catch { /* ignore */ }
+  if (!deviceId || !/^[A-Za-z0-9_-]{8,64}$/.test(deviceId)) {
+    const bytes = crypto.getRandomValues(new Uint8Array(12));
+    deviceId = 'd' + [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
+    try { store?.setItem('doko.device', deviceId); } catch { /* keep it in memory */ }
+  }
+  return deviceId;
+}
+export const getReports = opts => api('/api/reports', {}, opts);
+export const sendReport = (kind, station) => api('/api/reports', {}, { body: { kind, station, device: device() } });
+export const voteReport = (id, vote) => api('/api/reports/vote', {}, { body: { id, vote, device: device() } });
 
 export function forget(prefix) { for (const k of memo.keys()) if (k.startsWith(prefix)) memo.delete(k); }

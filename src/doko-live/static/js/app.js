@@ -91,7 +91,7 @@ function renderShell() {
 
   $('#site-footer').replaceChildren(
     h('p', {}, t(demoData ? 'demoAbout' : 'about')),
-    demoData ? null : h('p', { class: 'muted' }, 'ΟΑΣΑ telematics · oasa.gr · stasy.gr · © OpenStreetMap'));
+    demoData ? '' : h('p', { class: 'muted' }, 'ΟΑΣΑ telematics · oasa.gr · stasy.gr · © OpenStreetMap')); // '' not null: replaceChildren prints null
 }
 
 function closeMenu() {
@@ -179,6 +179,7 @@ function renderTray() {
     } else {
       whatText = t('watchLift', { station: item.w.station });
       nowText = t({ ok: 'stOk', warning: 'stWarning', error: 'stError' }[item.w.status] || 'stUnknown');
+      if (item.w.crowd > 0) nowText += ' · ' + t('crowdSummary', { n: item.w.crowd });
       btnSr = t('stopWatchingFor', { what: item.w.station });
     }
     if (what.textContent !== whatText) what.textContent = whatText;

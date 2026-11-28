@@ -342,6 +342,22 @@ details ul { padding-left: 1.4rem; }
 .lift-list > li { padding: .15rem 0; }
 .lift-down { color: var(--bad); font-weight: 700; }
 
+/* rider reports: told apart from STASY by words and the 👥 icon; the dashed border (solid once confirmed) is extra */
+.crowd-how { max-width: 48rem; }
+.summary-crowd { font-weight: 700; }
+.crowd-list, .report-options { list-style: none; margin: 0; padding: 0; }
+.station-list .crowd-list, .station-list .crowd-msg { flex-basis: 100%; }
+.crowd { margin-top: .4rem; padding: .55rem .8rem; border: 2px dashed var(--warn); border-radius: .7rem; background: var(--warn-bg); color: var(--ink); }
+.crowd.is-confirmed { border-style: solid; }
+.crowd p { margin: 0; }
+.crowd-what { font-weight: 800; }
+.crowd-vote { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; margin-top: .45rem; }
+.crowd-q { font-weight: 750; }
+.crowd-msg { margin: .3rem 0 0; font-weight: 700; }
+.crowd-msg.is-bad { color: var(--bad); }
+.report-panel > p { margin: 0 0 .4rem; }
+.report-options { display: flex; flex-wrap: wrap; gap: .5rem; }
+
 /* home */
 .home-intro { margin-top: .4rem; margin-bottom: 1.4rem; }
 .home-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr)); gap: 1rem; }

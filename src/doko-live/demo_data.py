@@ -109,6 +109,10 @@ def payload(path, query):
                 {"name": "Street to concourse" if en else "Οδός προς επίπεδο εισιτηρίων", "ok": False},
                 {"name": "Concourse to platform" if en else "Επίπεδο εισιτηρίων προς αποβάθρα", "ok": True},
             ]},
+            {"name": "Evangelismos" if en else "ΕΥΑΓΓΕΛΙΣΜΟΣ", "status": "ok", "lifts": [
+                {"name": "Street to concourse" if en else "Οδός προς επίπεδο εισιτηρίων", "ok": True},
+                {"name": "Concourse to platform" if en else "Επίπεδο εισιτηρίων προς αποβάθρα", "ok": True},
+            ]},
         ]}]}
     else:
         raise KeyError(path)

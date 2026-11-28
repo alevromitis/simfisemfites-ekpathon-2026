@@ -6,7 +6,7 @@
 //   5. a screen-reader announcement, and an entry in the alert history (for anyone who missed it)
 import { state, save, addLog, emit } from './store.js';
 import { t, lang } from './i18n.js';
-import { getArrivals, getLifts, getNews, getLines } from './api.js';
+import { getArrivals, getLifts, getNews, getLines, getReports } from './api.js';
 import { dokoSvg } from './mascot.js';
 import { announceNow, announce, etaText } from './ui.js';
 import { uid, linesInText, stripAccents } from './util.js';
@@ -147,7 +147,7 @@ export async function requestNotifications() {
 
 // ------------------------------------------------------------ watches
 // arrival watch: {id, kind:'arrival', stop, stopName, lineId, lineCode, routes:[routeCode], to, threshold, fired:[veh], last}
-// lift watch:    {id, kind:'lift', station, status}
+// lift watch:    {id, kind:'lift', station, status, seenReports:[reportId], crowd: number of rider reports now}
 export const arrivalWatches = () => state.watches.filter(w => w.kind === 'arrival');
 export const findArrivalWatch = (stop, lineId) => state.watches.find(w => w.kind === 'arrival' && w.stop === String(stop) && w.lineId === lineId);
 export function addArrivalWatch({ stop, stopName, lineId, lineCode, routes, to, threshold }) {
@@ -162,11 +162,13 @@ export function removeWatch(id) {
   state.watches = state.watches.filter(w => w.id !== id);
   save('watches');
 }
-const normStation = s => stripAccents(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+export const normStation = s => stripAccents(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 export const findLiftWatch = station => state.watches.find(w => w.kind === 'lift' && normStation(w.station) === normStation(station));
-export function addLiftWatch(station, status) {
-  state.watches.push({ id: uid(), kind: 'lift', station, status, created: Date.now() });
+/** `reportIds`: rider reports already on screen when the rider starts watching; they don't alert again. */
+export function addLiftWatch(station, status, reportIds = []) {
+  state.watches.push({ id: uid(), kind: 'lift', station, status, seenReports: [...reportIds], crowd: reportIds.length, created: Date.now() });
   save('watches');
+  requestTick();
 }
 
 // ------------------------------------------------------------ the engine
@@ -238,6 +240,46 @@ async function checkLifts(force) {
   } catch { /* try again next round */ }
 }
 
+// Rider reports (Waze-style, see docs/doko-crowdsourcing.md) for watched stations. They alert as
+// "not confirmed" and never change the STASY status stored on the watch.
+async function checkReports() {
+  const watches = state.watches.filter(w => w.kind === 'lift');
+  if (!watches.length) return;
+  let r;
+  try { r = await getReports(); } catch { return; /* try again next round */ }
+  const active = Array.isArray(r.data?.active) ? r.data.active : [];
+  const cleared = Array.isArray(r.data?.cleared) ? r.data.cleared : [];
+  const what = x => t('crowdKind_' + x.kind);
+  for (const w of watches) {
+    const here = active.filter(x => normStation(x.station) === normStation(w.station));
+    w.crowd = here.length;
+    if (!Array.isArray(w.seenReports)) { w.seenReports = here.map(x => x.id); continue; } // watch from before reports existed
+    for (const x of here) {
+      if (w.seenReports.includes(x.id)) continue;
+      w.seenReports.push(x.id);
+      if (state.reportVotes[x.id]) continue; // this phone sent it or already answered it
+      alertUser({ kind: 'lift', mood: 'oops', bad: true, text: t('crowdAlertNew', { station: w.station, what: what(x) }) });
+    }
+    for (const c of cleared) {
+      if (!w.seenReports.includes(c.id)) continue;
+      w.seenReports = w.seenReports.filter(id => id !== c.id);
+      if (state.reportVotes[c.id] === 'no') continue; // this phone said it works, so it knows
+      alertUser({ kind: 'lift', mood: 'happy', text: t('crowdAlertFixed', { station: w.station, what: what(c) }) });
+    }
+    const live = new Set(here.map(x => x.id));
+    w.seenReports = w.seenReports.filter(id => live.has(id)); // expired reports go quietly
+  }
+  forgetOldVotes(active, cleared);
+  save();
+}
+/** Drops this phone's answers for reports the server no longer knows about. Returns true if any were dropped. */
+export function forgetOldVotes(active, cleared) {
+  const known = new Set([...active, ...cleared].map(x => x.id));
+  let changed = false;
+  for (const id of Object.keys(state.reportVotes)) if (!known.has(id)) { delete state.reportVotes[id]; changed = true; }
+  return changed;
+}
+
 async function checkNews(force) {
   if (!state.settings.newsAlerts || (!force && Date.now() - lastNews < 9.5 * 60e3)) return;
   lastNews = Date.now();
@@ -271,6 +313,7 @@ async function tick() {
   try {
     await checkArrivals();
     await checkLifts();
+    await checkReports();
     await checkNews();
   } finally {
     running = false;
