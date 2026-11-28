@@ -2,7 +2,7 @@ import { h, icon, sr, fmtClock, linesInText } from '../util.js';
 import { t, lang } from '../i18n.js';
 import { state, on, save, hasNeed } from '../store.js';
 import { section, nameNode, lineBadge, etaText, nice, focusEl, announce } from '../ui.js';
-import { demoData, getArrivals, getRoutesForStop, getNews, getLines } from '../api.js';
+import { demoData, simStationEnabled, getArrivals, getRoutesForStop, getNews, getLines } from '../api.js';
 import { linesIndex, ALERT_ICONS, alertTitle } from '../alerts.js';
 
 export async function render(ctx) {
@@ -16,7 +16,8 @@ export async function render(ctx) {
   if (demoData) root.append(h('div', { class: 'actions' },
     h('a', { href: '#/stop/90101', class: 'btn btn-primary' }, t('demoStop')),
     h('a', { href: '#/route/9011', class: 'btn' }, t('demoRoute')),
-    h('a', { href: '#/sensors', class: 'btn' }, t('demoSensors'))));
+    h('a', { href: '#/sensors', class: 'btn' }, t('demoSensors')),
+    simStationEnabled ? h('a', { href: '#/sim-station', class: 'btn' }, t('simStationLink')) : null));
 
   const shortcuts = h('ul', { class: 'big-links' },
     [['nearby', 'quickNearby'], ['lines', 'quickLines'], ['plan', 'quickPlan']].map(([path, key]) =>

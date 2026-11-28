@@ -17,6 +17,7 @@ Endpoints (all return JSON {"data": ..., "fetchedAt": ms, "stale": bool}):
     /api/geocode?q=<text>&lang=el|en      address / place search (OpenStreetMap Nominatim)
     /api/reports                          rider reports (lift / escalator / closed station), live and demo
     /api/sensors?since=<event id>         demo only: the virtual sensors (sensors.py)
+    /api/sim-station                     opt-in demo feed for Syntagma from doko-sim
     POST /api/reports        {kind, station, device}       report a problem (or confirm an existing one)
     POST /api/reports/vote   {id, vote: yes|no, device}    "still broken?" answer
     POST /api/sensors/trigger {action}                      demo only: a presenter makes a sensor event happen
@@ -541,6 +542,28 @@ def geocode(q: str, lang: str):
 
 
 # ---------------------------------------------------------------- HTTP
+def sim_station(port: int):
+    base = f"http://127.0.0.1:{port}/api/v1"
+
+    def read(path):
+        with urllib.request.urlopen(base + path, timeout=1.25) as response:
+            return json.load(response)
+
+    health = read("/health")
+    station = read("/stations/SYN")
+    approaching = read("/approaching?station=SYN&within_s=20")
+    events = read("/events?station=SYN&type=vehicle.approaching&limit=100")
+    return {
+        "snapshot": health["last_snapshot"],
+        "sequence": health["events"],
+        "asOf": max(health["data_as_of"] or 0, approaching["as_of"] or 0),
+        "open": station["open"],
+        "messages": station["messages"],
+        "approaching": approaching["approaching"],
+        "events": events,
+    }
+
+
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; "
        "img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self'; "
        "font-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; "
@@ -604,9 +627,18 @@ class Handler(SimpleHTTPRequestHandler):
         q = {k: v[0] for k, v in urllib.parse.parse_qs(parts.query).items()}
         if parts.path == "/api/reports":  # the same in-memory store in live and demo mode
             return self.send_json(200, {"data": REPORTS.snapshot(), "fetchedAt": int(time.time() * 1000), "stale": False})
+        if parts.path == "/api/sim-station" and self.server.sim_port:
+            try:
+                data = sim_station(self.server.sim_port)
+            except (OSError, ValueError, TypeError, KeyError):
+                return self.send_json(502, {"error": "upstream", "message": "Simulator station feed unavailable"})
+            return self.send_json(200, {"data": data, "fetchedAt": int(time.time() * 1000), "stale": not data["snapshot"]})
         if self.server.demo_payload:
             try:
-                return self.send_json(200, self.server.demo_payload(parts.path, q))
+                payload = self.server.demo_payload(parts.path, q)
+                if parts.path == "/api/health" and self.server.sim_port:
+                    payload["data"]["simStation"] = True
+                return self.send_json(200, payload)
             except KeyError:
                 return self.send_json(404, {"error": "not_found", "message": "No such endpoint"})
         try:
@@ -699,8 +731,11 @@ def main():
     ap.add_argument("--host", default="127.0.0.1", help="address to listen on (default 127.0.0.1)")
     ap.add_argument("--port", type=int, default=8787, help="port (default 8787)")
     ap.add_argument("--demo", action="store_true", help="use virtual sensors and sample Athens transit data")
+    ap.add_argument("--sim-port", type=int, help="enable the Syntagma demo feed from doko-sim on this loopback port")
     ap.add_argument("--verbose", action="store_true", help="log every request")
     args = ap.parse_args()
+    if args.sim_port is not None and (not args.demo or not 1 <= args.sim_port <= 65535):
+        ap.error("--sim-port requires --demo and a port from 1 to 65535")
     demo_payload = sensors = None
     if args.demo:
         from demo_data import payload, NET
@@ -710,6 +745,7 @@ def main():
     httpd.daemon_threads = True
     httpd.verbose = args.verbose
     httpd.demo_payload = demo_payload
+    httpd.sim_port = args.sim_port
     httpd.sensors = sensors  # the virtual sensor network, demo only
     shown = "localhost" if args.host in ("127.0.0.1", "0.0.0.0", "::") else args.host
     mode = "demo: virtual sensors and sample data" if args.demo else "live data"

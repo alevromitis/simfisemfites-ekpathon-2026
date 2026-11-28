@@ -6,11 +6,11 @@ Tested on 28 November 2026. The current React frontend is a simulated station bo
 
 - **Original standalone prototype.** [First upload](https://github.com/alevromitis/simfisemfites-ekpathon-2026/blob/ad5330956e4045e42c56283451af5e70e9cb87a4/src/doko.html), and the [focus-preserving revision](https://github.com/alevromitis/simfisemfites-ekpathon-2026/blob/9806a20194fd0811655407150b392d02572a100e/src/doko.html). Both were spot-checked in Chromium. Their data and timers run inside the page.
 - **Previous default frontend.** [Python-backed Doko at `eb26919`](https://github.com/alevromitis/simfisemfites-ekpathon-2026/tree/eb269190f85a4dcfd853d5df11d9168d00451751/src/doko-live), the last revision before the React draft. This includes the workshop-based interface and separate simulated and live modes.
-- **Current default frontend.** [React at `73a366f`](https://github.com/alevromitis/simfisemfites-ekpathon-2026/tree/73a366f19682e020e6ad0e6446e4069e515b9e98) built for production and served locally against the Node backend and virtual provider. The comparison uses the committed revisions.
+- **React baseline.** [React at `73a366f`](https://github.com/alevromitis/simfisemfites-ekpathon-2026/tree/73a366f19682e020e6ad0e6446e4069e515b9e98) built for production and served locally against the Node backend and virtual provider. The comparison uses the committed revisions.
 
 ## Functionality and gaps
 
-| Rider task | Original and previous behavior | Current React demo |
+| Rider task | Original and previous behavior | React baseline |
 | --- | --- | --- |
 | Find and follow transport | The standalone prototype has separate Bus and Metro countdown lists and a bell on each ride. The Python app adds stop-code lookup, nearby stops, route and line browsing, maps with text alternatives, and timetables. | A dropdown selects one station and a second selects one vehicle to watch for approach and arrival. Stop-code and address or location search, route lists and maps, timetables, mode-specific overviews and simultaneous ride watches are absent. |
 | Plan a trip and get off | The Python app has a direct-bus planner, favourites and GPS-based get-off alerts in live mode. Its virtual ride can give “get ready” and “get off now” alerts with bus STOP or train door side. | Backend walking links show time and current step-free availability. Boarding and get-off guidance, door-side guidance, a journey planner and saved stops or lines are absent. A vehicle arriving at a watched station is a different event from doors opening on the rider's side. |
@@ -21,7 +21,7 @@ Tested on 28 November 2026. The current React frontend is a simulated station bo
 
 The version used for comparison still runs with `python3 src/doko-live/server.py --demo` from a checkout of `eb26919`. In Chromium, both standalone revisions displayed bus and metro cards, a test banner and flash, and lift break and fix controls. The later revision also kept focus when toggling a ride watch from the keyboard. The archived Python demo rendered its home, nearby, lines, planning, lifts, sensors, settings, setup, help and sample-stop views. Activating **Pause live updates** at stop 90101 showed the paused state. The live-service entries in the table come from the earlier code and [versioned demo guide](https://github.com/alevromitis/simfisemfites-ekpathon-2026/blob/eb269190f85a4dcfd853d5df11d9168d00451751/src/doko-live/README.md).
 
-## Current React accessibility results
+## React accessibility baseline at `73a366f`
 
 | Tool or check | Result |
 | --- | --- |
@@ -35,7 +35,38 @@ The version used for comparison still runs with `python3 src/doko-live/server.py
 
 - **Focus after dismissing an alert.** With a station alert visible, tab to **Dismiss alert** and press Enter. The button disappears and focus falls back to the document body. The next Tab went to the station selector. A deliberate focus destination would give keyboard and screen-reader users a predictable place to continue. This is a focus-order concern under WCAG 2.2 criterion 2.4.3.
 - **Auto-updating content.** The countdown changed while the vehicle selector had focus. The board offers no pause, hide or refresh-rate control. The alert watch buttons control subscriptions rather than changes to the board. The previous Python stop view had a working pause. Review this against WCAG 2.2 criterion 2.2.2, which covers auto-updating content and has an exception when the update is essential.
-- **The larger-text toggle affects only part of the display.** At 320 CSS px, computed body text grew from 16 px to 18 px while the main heading remained 32 px. This measures the app control. Browser zoom up to 200% and platform magnification still need separate checks. [WCAG 2.2](https://www.w3.org/TR/WCAG22/)
+- **The larger-text toggle affects only part of the display.** At 320 CSS px, computed body text grew from 16 px to 18 px while the main heading remained 32 px. This measures the app control. The rider walkthrough below covers browser zoom. Platform magnification remains open. [WCAG 2.2](https://www.w3.org/TR/WCAG22/)
+
+## Rider walkthrough before the fixes
+
+Ran the production React build against the Node simulator in Chromium 156. The checks used the browser accessibility tree and keyboard, touch emulation with sound muted and the Vibration API unavailable, and native browser zoom. Approach, arrival, lift failure and repair, and station closure and reopening events were triggered on the isolated simulator so their timing was repeatable.
+
+| Rider task | What the walkthrough showed |
+| --- | --- |
+| Navigate without looking at the page | The skip link went to main content. The heading hierarchy led from Station board to station selection, arrivals, announcements, equipment and transfers. The accessibility tree exposed both select labels and their current choices. The approach, arrival and lift outage messages appeared in a polite, atomic status region while keyboard focus stayed on the watch control. The Greek announcement was readable in the tree and marked `lang="el"`. Newly posted station announcements appeared in an ordinary list with no live announcement cue. |
+| Use a keyboard or sequential input | Tab, Shift+Tab, Enter, Space and arrow keys reached the station and vehicle selectors, both watches, dismiss, the status list and settings. The arrival watch ended on arrival and the same focused button became **Start arrival alerts**. Dismissing the notice moved focus to the body, with the next Tab landing on the station selector. Navigating to Status focused main content. |
+| Follow the board without audio or vibration | At 360 CSS px, a simulated closure and reopening produced written alerts. The arrivals section named the closure, transfers showed **Transfer unavailable**, and Settings explained that vibration was unavailable. Visible buttons and selects in the sampled closure state measured at least 36 × 36 CSS px. |
+| Read at high zoom or with altered display settings | All three views reflowed without horizontal scrolling at 200% and 400% native Chromium zoom from a 1280 CSS px baseline. The 400% viewport was 320 × 203 CSS px. With forced colors and reduced motion enabled, the focused station watch control retained a 3 px outline above the fixed navigation, and smooth scrolling was disabled. A new banner appeared more than one viewport above the focused control and gave no visible cue at that scroll position. [WCAG reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html) |
+| Know where you are and what is being watched | The on-page headings changed on Status and Settings, while the browser title still said “Doko · Station board”. Returning to the board by choosing the same station from Status silently cancelled its existing watch. A lift repair replaced the outage message without dismissal, and the earlier outage could no longer be reviewed. |
+| Identify and keep settings | The larger-text control changed its accessible name from “Larger text Off” to “Larger text On” while also becoming pressed. The accessible name should stay stable when pressed state conveys the change. Reloading reset the larger-text preference. [W3C toggle-button pattern](https://www.w3.org/WAI/ARIA/apg/patterns/button/) |
+
+The highest-impact findings from this walkthrough were the off-screen alert at high zoom, the silent watch cancellation and the loss of focus after dismissal. These can cause a rider to miss an update or lose their place even when every control has an accessible name. [WCAG status messages](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html)
+
+## Fixes and regression checks
+
+- A fixed alert preview includes the newest message and opens **Alerts** for the full text. Alerts keeps the last 30 messages in the current tab, including through reload. Dismissing the preview returns keyboard focus to the **Alerts** navigation button. Incoming alerts leave focus on the rider's current control.
+- Returning through **Station status** to the same station preserves its watches. Selecting a different station explicitly reports when previous watches stopped.
+- **Pause board updates** freezes the displayed arrivals, announcements, equipment and transfer data. It stops unsolicited station announcements while explicit vehicle and station watches stay active. Resuming displays the latest board data.
+- Live station announcements use a persistent polite status region. **Settings** offers English or Greek for new announcements. Greek text in the preview, speech region and history has `lang="el"`.
+- View changes update the browser title and focus the new heading. Settings switches keep stable accessible names, and display and announcement preferences survive reload. The larger-text setting increases the base size to 125% and headings scale with it.
+
+The production build passed. Chromium regression checks covered the fixed preview at 400% browser zoom with forced colors, focus recovery, watch preservation, pause and resume, alert history across reload, and the live Greek text. axe-core reported zero violations on the alert history and on the station board with an active arrival alert.
+
+### Real screen-reader speech
+
+Verified on Linux with Firefox ESR 153.8.0, Orca 48.1, Speech Dispatcher and eSpeak NG. Orca first spoke a button label and an unsolicited update on a separate control page. With Doko open, Orca spoke the lift outage and vehicle arrival in English. With Greek selected in Doko and the Greek voice configured in Orca, it spoke “Παρακαλούμε επιβιβαστείτε στην αποβάθρα ένα.” from the live status region while keyboard focus stayed on **Pause board updates**.
+
+The Speech Dispatcher trace selected the Greek (`el`) voice for that utterance, and the capture contained 2.67 seconds of synthesized audio. This verifies speech with a configured Greek voice in the tested Firefox and Orca pair. Automatic voice switching and pronunciation with other screen readers or voice engines still need platform testing. [Orca](https://orca.gnome.org/) · [WCAG language of parts](https://www.w3.org/WAI/WCAG22/Understanding/language-of-parts.html)
 
 ## Platform coverage
 

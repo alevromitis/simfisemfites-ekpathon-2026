@@ -42,6 +42,26 @@ A 12-minute script repeats while the server runs: an announcement at Syntagma, a
    5. The sample escalator report at ΣΥΝΤΑΓΜΑ, which 2 riders confirmed, shows riders and sensors disagreeing: the sensors read the escalator as running.
 6. **Plan a trip** and **Timetable** use the sample network. For **Plan a trip**, select the sample location and search for **Evangelismos**. The demo has no ΟΑΣΑ announcements page; announcements come from the speakers instead.
 
+## Try the Syntagma announcements from doko-sim
+
+Run these commands in three terminals from the repository root. The Node simulator requires Node 18 or newer. The first command gives it a fresh, separate state file.
+
+```bash
+DATA_FILE="$(mktemp -d)/data.json" node doko-sim/server/server.js
+```
+
+```bash
+DOKO_URL=http://127.0.0.1:8080 CHAOS=0 SPEED=5 node doko-sim/server/providers/virtual-provider.js
+```
+
+```bash
+python3 src/doko-live/server.py --demo --sim-port 8080
+```
+
+Open [Doko on localhost](http://localhost:8787/) and choose **See station announcements at Syntagma**. The station board follows the simulator in Greek or English. Turn on **Alert me about arrivals** to receive alerts for subsequent approaches while the page stays open. The board shows the arrival and departure messages as the vehicles move. Refresh and pause controls are available on the station page.
+
+Stop the provider to see the stale notice after about five seconds without a new snapshot. Arrival alerts resume for new approaches after updates return. The station bridge uses read-only requests to the local Node server. Launching with `--demo` alone uses the existing Python demo.
+
 ## Connect to live sources
 
 ```bash

@@ -13,6 +13,7 @@ const ROUTES = [
   [/^route\/(\d{1,9})$/, 'route'], [/^stop\/(\d{1,9})$/, 'stop'], [/^schedule\/(\d{1,9})$/, 'schedule'],
   [/^plan$/, 'plan'], [/^news$/, 'news'], [/^lifts$/, 'lifts'], [/^sensors$/, 'sensors'], [/^settings$/, 'settings'],
   [/^setup$/, 'setup'], [/^help$/, 'help'],
+  [/^sim-station$/, 'sim-station'],
 ];
 const NAV = [
   ['', 'navHome', ['home']],

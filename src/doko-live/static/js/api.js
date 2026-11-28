@@ -2,9 +2,11 @@
 import { normLineId, lineSort } from './util.js';
 
 export let demoData = false;
+export let simStationEnabled = false;
 export async function detectDemo() {
   const health = await api('/api/health', {}, { timeout: 3000 }).catch(() => null);
   demoData = health?.data?.demo === true;
+  simStationEnabled = demoData && health.data.simStation === true;
 }
 
 export class ApiError extends Error {
@@ -173,6 +175,7 @@ export const getReports = opts => api('/api/reports', {}, opts);
 // ------------------------------------------------------------ virtual sensors (demo only, see sensors.py)
 /** Readings of every sensor, plus the events after `since` (an event id), or the recent ones without it. */
 export const getSensors = (since, opts) => api('/api/sensors', { since: since ?? undefined }, opts);
+export const getSimStation = signal => api('/api/sim-station', {}, { signal, timeout: 6500 });
 export const triggerSensor = action => api('/api/sensors/trigger', {}, { body: { action } });
 export const sendReport = (kind, station) => api('/api/reports', {}, { body: { kind, station, device: device() } });
 export const voteReport = (id, vote) => api('/api/reports/vote', {}, { body: { id, vote, device: device() } });

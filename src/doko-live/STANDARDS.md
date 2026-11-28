@@ -26,7 +26,7 @@ Reviewed 28 November 2026 for the browser-based ΕΚΠΑthon demo.
 - Isolated Chromium and axe-core reported zero violations in 12 views in each language. Each view fit a 320 CSS pixel viewport at 100% and 200% app text size. The bundled contrast checker passed for light, dark and high-contrast themes.
 - Browser runs exercised keyboard skip and focus recovery, sample arrival and get-off alerts, address validation, direct trip planning, timetable changes, lift watches and pause. The demo made zero requests outside its own server. Live endpoint checks reached ΟΑΣΑ and STASY. Controlled browser tests also exercised stale arrivals, notification delivery and GPS accuracy checks.
 - A prior desktop Orca test delivered the Greek test alert to speech output. Physical-device testing remains open.
-- Rider reports were added on 28 November 2026 and checked in a browser, but **not with axe-core**.
+- Rider reports were added on 28 November 2026 and checked in a browser.
   - **The two-tab flow worked:** a report, then an alert in the watching tab, then "works now", then the "fixed" alert in the watching tab.
   - **Keyboard focus:** it stayed on the control that was used, or moved to the station's alert button when that control disappeared.
   - **Labels and states:** answer buttons have a group label ("Still broken?") and expose `aria-pressed`. Feedback is both visible and announced.
@@ -34,7 +34,7 @@ Reviewed 28 November 2026 for the browser-based ΕΚΠΑthon demo.
   - **Contrast:** new borders on the report box measure above 3:1 in all three themes.
   - **Server:** it rejected writes from other sites (403), non-JSON writes (415), oversized or invalid bodies (400) and quick repeat reports (429).
 
-- Virtual sensors were added on 28 November 2026: the Sensors page, sensor watches, rides that follow a vehicle, and lifts with escalators. They were checked in a browser, but **not with axe-core**.
+- The Sensors page, sensor watches, rides that follow a vehicle, and lift and escalator readings were added on 28 November 2026 and checked in a browser.
   - **Flows:** these produced the expected alerts in Greek and English, each with banner, flash and history:
     - a bus ride gave "get ready" (with the STOP state) and "get off now";
     - a train ride gave "get ready" and "get off now", with the door side;
@@ -47,9 +47,11 @@ Reviewed 28 November 2026 for the browser-based ΕΚΠΑthon demo.
   - **Layout:** no horizontal overflow on the Sensors page at 320 px.
   - **Contrast:** the new styles use only the existing theme colours. The bundled contrast checker still passes.
   - **Server:** the trigger endpoint rejected writes from other sites (403), non-JSON writes (415) and unknown actions (400). In live mode `/api/sensors` answers 404.
-- The workshop-deck refactor (28 November 2026, see [docs/frontend-deck-basis.md](../../docs/frontend-deck-basis.md)) added a needs-based setup, a "How it works" page, an alert symbol and title, and undo for stopped alerts. It was checked in a browser, but **not with axe-core**.
+- The workshop-deck refactor (28 November 2026, see [docs/frontend-deck-basis.md](../../docs/frontend-deck-basis.md)) added a needs-based setup, a "How it works" page, an alert symbol and title, and undo for stopped alerts. It was checked in a browser.
   - **Flows:** the setup changed the settings it says it changes and moved focus to the result. Undo restored a stopped lift watch from the keyboard. The Help "try" buttons produced each alert kind, and screen readers got "title: text".
   - **Layout and language:** no horizontal overflow at 320 px with 150% text on home, setup, help, settings, route, lifts and sensors. Greek and English both render.
   - **Contrast:** the new styles use only the existing theme colours, and the bundled contrast checker passes.
+
+- A follow-up Chromium audit on 28 November 2026 ran axe-core 4.10.3 with WCAG 2.0, 2.1 and 2.2 A/AA rule tags. The 13 demo views tested in Greek and English had zero automated violations and no horizontal overflow at 320 CSS px with default text sizing. The views included Setup, Help, Sensors and Metro lifts with its sample rider report. This scan covered the rendered views before interacting with their controls.
 
 Automated checks cover part of WCAG. The demo uses WCAG 2.2 AA as a target and makes no conformance or certification claim. Complete representative rider testing on physical devices and broader assistive-technology testing before making a conformance claim. Physical vibration patterns, Android TalkBack, iOS VoiceOver and real journeys with weak GPS remain to be evaluated.
