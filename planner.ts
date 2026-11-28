@@ -4,6 +4,7 @@
 // a shortest-path search where closed stations, stopped lines and, for riders who need step-free access,
 // broken lifts remove the parts of the network they affect.
 import { distance, walkSeconds, type Place } from './geo'
+import { equipmentLabel, L, lineName, reasonText, stationName } from './i18n'
 
 export type NetStation = { id: string; name: string; name_el?: string; mode: string; lat: number; lon: number; lines: string[] }
 export type NetLine = {
@@ -44,7 +45,7 @@ const maxWalk = 3000
 type Edge = { id: string; to: string; seconds: number; leg: Leg }
 
 function stationPlace(station: NetStation): Place {
-  return { lat: station.lat, lon: station.lon, name: station.name, station: station.id }
+  return { lat: station.lat, lon: station.lon, name: stationName(station), station: station.id }
 }
 
 export class Planner {
@@ -58,7 +59,11 @@ export class Planner {
   }
 
   name(id: string) {
-    return this.stations.get(id)?.name ?? id
+    return stationName(this.stations.get(id), id)
+  }
+
+  lineName(id: string) {
+    return lineName(this.line(id), id)
   }
 
   line(id: string) {
@@ -213,10 +218,11 @@ export class Planner {
     const { entries, stops } = this.touches(route)
     for (const station of stops) {
       if (station in live.closed) {
-        const reason = live.closed[station]
+        const reason = reasonText(live.closed[station])
         issues.push({
           key: 'closed:' + station, severity: 'blocks', station,
-          text: `${this.name(station)} is closed${reason ? ` (${reason})` : ''}. Trains and buses do not stop there.`,
+          text: L(`${this.name(station)} is closed${reason ? ` (${reason})` : ''}. Trains and buses do not stop there.`,
+            `${this.name(station)}: ο σταθμός είναι κλειστός${reason ? ` (${reason})` : ''}. Τα τρένα και τα λεωφορεία δεν σταματούν εκεί.`),
         })
       }
     }
@@ -226,9 +232,12 @@ export class Planner {
         const lift = stepFreeTypes.has(item.type)
         issues.push({
           key: 'equipment:' + item.id, severity: lift && needs.stepFree ? 'blocks' : 'warn', station,
-          text: `${item.label} at ${this.name(station)} is out of service.${lift
+          text: L(`${item.label} at ${this.name(station)} is out of service.${lift
             ? needs.stepFree ? ' There is no step-free way between street and platform.' : ' Stairs or escalator only.'
             : ' Use the stairs or the lift.'}`,
+          `${this.name(station)}: ${equipmentLabel(item.label)} εκτός λειτουργίας.${lift
+            ? needs.stepFree ? ' Δεν υπάρχει πρόσβαση χωρίς σκαλιά από τον δρόμο στην αποβάθρα.' : ' Μόνο σκάλες ή κυλιόμενη σκάλα.'
+            : ' Χρησιμοποίησε τις σκάλες ή τον ανελκυστήρα.'}`),
         })
       }
     }
@@ -243,8 +252,10 @@ export class Planner {
           if (!item) continue
           issues.push({
             key: 'equipment:' + item.id, severity: needs.stepFree ? 'blocks' : 'warn', station: item.station,
-            text: `${item.label} at ${this.name(item.station)} is out of service, so the walk from ${this.name(leg.from)} to ${
+            text: L(`${item.label} at ${this.name(item.station)} is out of service, so the walk from ${this.name(leg.from)} to ${
               this.name(leg.to)} is not step-free.`,
+            `${this.name(item.station)}: ${equipmentLabel(item.label)} εκτός λειτουργίας, οπότε η μετεπιβίβαση ${
+              this.name(leg.from)} → ${this.name(leg.to)} δεν είναι χωρίς σκαλιά.`),
           })
         }
       }
@@ -253,18 +264,27 @@ export class Planner {
         if (!line) continue
         const broken = live.brokenVehicles.filter(item => item.line === line.id)
         if (broken.length && broken.length >= line.vehicles.length) {
-          issues.push({ key: 'line:' + line.id, severity: 'blocks', text: `${line.name} is not running: every vehicle has stopped.` })
+          issues.push({
+            key: 'line:' + line.id, severity: 'blocks',
+            text: L(`${line.name} is not running: every vehicle has stopped.`,
+              `${lineName(line)}: δεν λειτουργεί, όλα τα οχήματα έχουν σταματήσει.`),
+          })
         } else if (broken.length) {
           issues.push({
             key: 'line:' + line.id, severity: 'warn',
-            text: `${line.name} is delayed: ${broken.map(item => `${item.vehicle} has stopped${item.reason ? ` (${item.reason})` : ''}`).join(', ')}.`,
+            text: L(`${line.name} is delayed: ${broken.map(item => `${item.vehicle} has stopped${item.reason ? ` (${item.reason})` : ''}`).join(', ')}.`,
+              `${lineName(line)}: καθυστερήσεις, ${broken.map(item => `το ${item.vehicle} έχει σταματήσει${item.reason
+                ? ` (${reasonText(item.reason)})` : ''}`).join(', ')}.`),
           })
         }
         const doors = live.doorsJammed.filter(item => line.vehicles.some(vehicle => vehicle.id === item.vehicle))
         if (doors.length) {
           issues.push({
             key: 'doors:' + line.id, severity: 'warn',
-            text: `On ${line.name}: ${doors.map(item => `door ${item.door} of ${item.vehicle}`).join(', ')} ${doors.length > 1 ? 'are' : 'is'} jammed. Use another door.`,
+            text: L(`On ${line.name}: ${doors.map(item => `door ${item.door} of ${item.vehicle}`).join(', ')} ${doors.length > 1 ? 'are' : 'is'} jammed. Use another door.`,
+              `${lineName(line)}: ${doors.length > 1 ? 'έχουν κολλήσει οι πόρτες' : 'έχει κολλήσει η πόρτα'} ${doors.map(item =>
+                `${item.door} του ${item.vehicle}`).join(', ')}. Χρησιμοποίησε άλλη πόρτα.`),
+
           })
         }
       }

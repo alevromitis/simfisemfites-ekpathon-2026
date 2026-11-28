@@ -4,6 +4,7 @@
 import { useEffect, useRef } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import { L as t } from './i18n'
 
 export type MapStation = { id: string; name: string; lat: number; lon: number; warn: boolean }
 export type MapLine = { id: string; color: string; points: [number, number][] }
@@ -81,7 +82,7 @@ export default function MapView({ label, stations, lines = [], paths = [], place
         keyboard: false, interactive: false,
         icon: L.divIcon({
           className: 'map-pin-wrap', iconSize: undefined,
-          html: `<span class="map-place map-${place.kind}">${place.kind === 'me' ? 'You' : place.kind === 'from' ? 'A' : 'B'}</span>`,
+          html: `<span class="map-place map-${place.kind}">${place.kind === 'me' ? escape(t('You', 'Εσύ')) : place.kind === 'from' ? 'A' : 'B'}</span>`,
         }),
       }).addTo(group)
     }
@@ -99,7 +100,9 @@ export default function MapView({ label, stations, lines = [], paths = [], place
   return (
     <div className="map-wrap">
       <div aria-label={label} className="map" ref={box} role="region" />
-      <p className="map-note">Drag or use the arrow keys to move the map, and + and − to zoom. The lists show the same information.</p>
+      <p className="map-note">{t('Drag or use the arrow keys to move the map, and + and − to zoom. The lists show the same information.',
+        'Σύρε ή χρησιμοποίησε τα βελάκια για να μετακινήσεις τον χάρτη, και + και − για ζουμ. Οι λίστες δείχνουν τις ίδιες πληροφορίες.')}</p>
+
     </div>
   )
 }

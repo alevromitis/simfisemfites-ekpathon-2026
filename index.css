@@ -447,13 +447,13 @@ h3 {
 }
 
 
-.trip-card label, .settings-section label {
+.trip-card label, .settings-section label, .rider-reports label {
   display: block;
   margin-top: 16px;
   font-weight: 700;
 }
 
-.trip-card select, .settings-section select {
+.trip-card select, .settings-section select, .rider-reports select {
   display: block;
   width: 100%;
   min-height: 44px;
@@ -484,6 +484,26 @@ h3 {
   text-decoration: underline;
   font-weight: 700;
 }
+
+/* Language, help and theme: they wrap under the wordmark on narrow screens instead of overflowing. */
+.topbar { flex-wrap: wrap; gap: 0 16px; }
+.topbar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; }
+.mode-button[aria-current="page"] { text-decoration: underline; text-underline-offset: 4px; }
+
+/* A link-styled button inside running text (help and rider-report notes). */
+.inline-link { min-height: 24px; padding: 0; font: inherit; color: inherit; text-decoration: underline; font-weight: 700; }
+
+.steps { margin: 0; padding-left: 1.4em; display: grid; gap: 10px; }
+.link-list { margin: 0; padding-left: 1.2em; display: grid; gap: 10px; }
+.link-list a { font-weight: 700; color: inherit; }
+
+/* The 112 section: a heavy rule, like other states that must not be missed. */
+.emergency { border-left: 6px solid var(--ink); padding-left: 14px; margin-top: 32px; }
+
+.rider-reports { margin-top: 32px; border-top: 2px solid var(--ink); padding-top: 8px; }
+.rider-reports .link-row .station-link { padding: 0; }
+/* Long equipment names in the options must not widen the page on a 320 px screen. */
+.rider-reports select { width: 100%; max-width: 100%; min-width: 0; text-overflow: ellipsis; }
 
 .bottom-bar button:focus-visible { outline-offset: -5px; outline-color: currentColor; }
 

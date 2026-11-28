@@ -2,6 +2,7 @@
 // metro: the service worker, system notifications, Web Push, the provider clock and the screen wake lock.
 // App.tsx decides what to alert. This module only delivers alerts and keeps time.
 import { useEffect, useState } from 'react'
+import { locale } from './i18n'
 
 const base = import.meta.env.BASE_URL
 
@@ -33,7 +34,8 @@ export function writeSaved(key: string, value: unknown) {
 }
 
 export function clockTime(time: number, seconds = false) {
-  return new Date(time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: seconds ? '2-digit' : undefined })
+  return new Date(time).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', second: seconds ? '2-digit' : undefined })
+
 }
 
 /* ---------- provider clock ----------

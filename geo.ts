@@ -1,9 +1,13 @@
 // Places, distances and links to outside maps. Searches go to OpenStreetMap's Nominatim only when the rider asks.
+import { L } from './i18n'
 
 export type Place = { lat: number; lon: number; name: string; station?: string }
 
-// Central Athens (Syntagma Square), for trying Doko without sharing a location.
-export const samplePlace: Place = { lat: 37.9755, lon: 23.7348, name: 'Syntagma Square (sample location)' }
+// Central Athens (Syntagma Square), for trying Doko without sharing a location. The name follows the language.
+export const samplePlace: Place = {
+  lat: 37.9755, lon: 23.7348,
+  get name() { return L('Syntagma Square (sample location)', 'Πλατεία Συντάγματος (δείγμα τοποθεσίας)') },
+}
 
 export function distance(a: { lat: number; lon: number }, b: { lat: number; lon: number }) {
   const rad = Math.PI / 180
@@ -25,7 +29,7 @@ export function distanceText(meters: number) {
 
 export function minutesText(seconds: number) {
   const minutes = Math.max(1, Math.round(seconds / 60))
-  return minutes === 1 ? '1 min' : `${minutes} min`
+  return `${minutes} ${L('min', 'λεπ.')}`
 }
 
 export type LocateError = 'denied' | 'unavailable'
@@ -35,7 +39,8 @@ export function locate(): Promise<Place & { accuracy: number }> {
     if (!navigator.geolocation) return reject('unavailable' satisfies LocateError)
     navigator.geolocation.getCurrentPosition(
       position => resolve({
-        lat: position.coords.latitude, lon: position.coords.longitude, accuracy: position.coords.accuracy, name: 'Your location',
+        lat: position.coords.latitude, lon: position.coords.longitude, accuracy: position.coords.accuracy,
+        name: L('Your location', 'Η τοποθεσία σου'),
       }),
       error => reject((error.code === error.PERMISSION_DENIED ? 'denied' : 'unavailable') satisfies LocateError),
       { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 },
@@ -48,7 +53,8 @@ const athens = '23.45,38.20,24.10,37.80'
 
 export async function searchPlaces(query: string, signal: AbortSignal): Promise<Place[]> {
   const params = new URLSearchParams({
-    q: query, format: 'jsonv2', limit: '5', viewbox: athens, bounded: '1', 'accept-language': 'en,el',
+    q: query, format: 'jsonv2', limit: '5', viewbox: athens, bounded: '1', 'accept-language': L('en,el', 'el,en'),
+
   })
   // Nominatim's usage policy asks web apps to identify themselves with a Referer. The hosted site sends none by
   // default (Referrer-Policy: no-referrer), so send the site's origin only, never the page path.

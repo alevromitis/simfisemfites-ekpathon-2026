@@ -120,7 +120,18 @@ Each message is the event as JSON: `{id, ts, type, severity, msg, station, vehic
 
 Keys: print a pair with `node server/push.js` and set `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`. `VAPID_SUBJECT` (default `mailto:doko@example.com`) is the contact the push services see.
 
+### Rider reports (problems no sensor catches)
+
+Riders report a broken lift or escalator, or a closed station, and riders who pass answer "still true?". Reports sit next to the provider's data, never instead of it. Code: `server/reports.js` (no dependencies; same rules as the Python app's reports).
+
+- `GET /api/v1/reports?station=SYN` returns `{active: [report], cleared: [{id, kind, station, equipment, at}], rules}`. A report is `{id, kind, station, equipment, created, last_confirmed, riders, fixed_votes, confirmed, expires}`. `confirmed` is true once 2 riders, the reporter included, say it is true.
+- `POST /api/v1/reports` with `{kind: "equipment" | "closed", station, equipment?, device}`. `equipment` must be an id the provider lists at that station. A report of something already reported counts as a "still true" answer and returns `merged: true`. One new report a minute per device, else `429`.
+- `POST /api/v1/reports/vote` with `{id, vote: "yes" | "no", device}`. `yes` means still broken or closed. Two `no` answers clear a report, and so does the reporter answering `no` when nobody else said `yes`. It returns `{report | null, cleared}`.
+- `device` is a random id of 8 to 64 letters, digits, `-` or `_` that the app makes and keeps on the phone. It identifies nobody and never leaves the server.
+- No free text is accepted, so nobody can post words for others to read. Reports live in memory only. An equipment report expires 3 hours after the last "still true", a closed station after 1 hour.
+
 ## Ingest API (for providers)
+
 Every call needs header `x-ingest-key`. A provider is any program that does these three things. Nothing else in the server is specific to the virtual network.
 
 1. `POST /ingest/register` with `{network, sensors, ts?}`, using the same shapes as `network.json` and `sensors.json`. `sensors` must include `equipment_sensors` and `event_types`. Call it at startup and whenever the topology changes.

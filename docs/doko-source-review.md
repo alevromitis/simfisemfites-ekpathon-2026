@@ -91,6 +91,39 @@ Reviewed the laptop's 19fb141 (`src/doko-live` sim station view, `docs/doko-fron
 5. **Deploy:** the public stack needs the 4 new files, and if Caddy sets a CSP, it must allow `tile.openstreetmap.org` and `nominatim.openstreetmap.org` (the trip-planner session's own note). Commit the planner before the submission tag, or the demo won't match the repo.
 6. **The deck doesn't mention the planner.** If it ships, one line on slide 4 or 5 ("ειδοποίηση αν χαλάσει η διαδρομή σου") is enough. A new slide would break the 3-minute limit.
 
+## Update 01:52: gaps 1–6 fixed
+
+- **1. Greek interface.** The React app can now switch between Greek and English. The setting is **Γλώσσα · Language** in Settings, with a one-tap switch in the top bar that names the language it switches to. The default comes from the phone's language.
+  - Every on-screen text, including the planner and the map, is written in both languages next to each other (`i18n.ts`), and `<html lang>` follows the choice.
+  - Station names come from the provider's `name_el`, and equipment labels and fault reasons are translated.
+  - Alerts are rebuilt in Greek from the event's own fields (for example "Σύνταγμα: Ανελκυστήρας, δρόμος – αποβάθρα εκτός λειτουργίας"), so the screen reader speaks them with `lang="el"`.
+  - Announcements keep their own language setting. Slide 6 is still accurate, and could now also say the interface is in Greek.
+  - **Not covered:** a closed app's Web Push notifications still use the server's English text.
+- **2. Help and 112.** There is a new **Βοήθεια** page, reached from the top bar, from Settings and from the reports note. It covers:
+  - the first steps
+  - what an alert looks like, with a **test alert** button that uses the real strip, the live region and vibration
+  - what happens offline
+  - rider reports
+  - limits (simulated data)
+  - **112 in writing:** `sms:112` (MMS too, located by AML), `mailto:contact@112.gov.gr` and the gov.gr app ("gov.gr Wallet"), citing the Civil Protection source. Only the routes that exist today are listed, as `docs/doko-research.md` asks.
+- **3. Rider reports.** These are now in the React app, under "Lifts and escalators" on the station board.
+  - A rider picks a lift or escalator, or "the station is closed", from a list. There is no free text.
+  - Other riders see the report marked as a rider report, with how many riders confirmed it, and can answer **Ισχύει ακόμα / Διορθώθηκε**.
+  - The server side (`doko-sim/server/reports.js`, documented in `doko-sim/API.md`) follows the Python app's rules:
+    - A repeat report counts as a confirmation.
+    - Two "fixed" answers clear a report.
+    - Each device can send one new report a minute.
+    - Reports expire after 3 h (equipment) or 1 h (closure), are kept in memory only, and use a random device id.
+- **4–6** were done earlier: the privacy line (7e08a9c), the planner commit and redeploy (7e08a9c, da418d8), and the slide 4 line.
+- **Checked:**
+  - `tsc` and `vite build` pass.
+  - axe-core finds 0 violations in 12 states: 6 views × (Greek dark, English light).
+  - At 320 px, no view scrolls sideways. To get there, the report picker was made to fit and the Greek "Ειδοποιήσεις" in the bottom nav got a soft hyphen.
+  - A Greek station alert, the test alert, sending a report and clearing it were tried on a local stack.
+  - Not yet checked: a real screen reader pass over the new texts.
+- **Deploy:** the rpi stack must copy `i18n.ts`, `Help.tsx`, `Reports.tsx` and `doko-sim/server/reports.js` before `make deploy`.
+
 ## Not yet covered
+
 
 - PowerPoint's own Accessibility Checker and a screen-reader pass over the deck, which need PowerPoint.
