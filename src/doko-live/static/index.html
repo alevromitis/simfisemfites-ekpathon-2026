@@ -27,7 +27,12 @@
 <section id="banner" hidden aria-labelledby="banner-label">
   <h2 id="banner-label" class="sr-only">Ειδοποίηση</h2>
   <span id="banner-face" class="mascot mascot-banner" aria-hidden="true"></span>
-  <p id="banner-text"></p>
+  <!-- Symbol + short title say what kind of alert this is at a glance; the text says the details. -->
+  <span id="banner-icon" class="banner-icon" aria-hidden="true"></span>
+  <div class="banner-body">
+    <p id="banner-title" class="banner-title"></p>
+    <p id="banner-text"></p>
+  </div>
   <button type="button" id="banner-ok" class="btn btn-banner">Εντάξει</button>
 </section>
 
@@ -39,6 +44,8 @@
 
 <div class="layout">
   <aside id="tray" class="tray" aria-labelledby="tray-h" hidden></aside>
+  <!-- "Undo" after stopping an alert by mistake (universal design principle 5, tolerance for error). -->
+  <div id="undo" class="undo" hidden><p id="undo-text"></p><button type="button" id="undo-btn" class="btn btn-primary"></button></div>
   <main id="main" tabindex="-1">
     <noscript><p class="notice">Το Doko χρειάζεται JavaScript. / Doko needs JavaScript.</p></noscript>
   </main>

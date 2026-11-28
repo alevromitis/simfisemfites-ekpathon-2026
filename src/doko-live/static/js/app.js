@@ -1,5 +1,5 @@
 // Doko app shell: settings → page, header/nav/footer, the "keeping an eye out" tray, and the router.
-import { state, on, setSetting, loadState } from './store.js';
+import { state, on, setSetting, loadState, save } from './store.js';
 import { setLang, t, lang } from './i18n.js';
 import { h, $, icon, sr } from './util.js';
 import { announce, errorBox, distText, etaText, focusEl } from './ui.js';
@@ -12,6 +12,7 @@ const ROUTES = [
   [/^$/, 'home'], [/^nearby$/, 'nearby'], [/^lines$/, 'lines'], [/^line\/(\d{1,9})$/, 'line'],
   [/^route\/(\d{1,9})$/, 'route'], [/^stop\/(\d{1,9})$/, 'stop'], [/^schedule\/(\d{1,9})$/, 'schedule'],
   [/^plan$/, 'plan'], [/^news$/, 'news'], [/^lifts$/, 'lifts'], [/^sensors$/, 'sensors'], [/^settings$/, 'settings'],
+  [/^setup$/, 'setup'], [/^help$/, 'help'],
 ];
 const NAV = [
   ['', 'navHome', ['home']],
@@ -21,7 +22,8 @@ const NAV = [
   ['news', 'navNews', ['news']],
   ['lifts', 'navLifts', ['lifts']],
   ['sensors', 'navSensors', ['sensors']],
-  ['settings', 'navSettings', ['settings']],
+  ['help', 'navHelp', ['help']],
+  ['settings', 'navSettings', ['settings', 'setup']],
 ];
 // The demo runs on virtual sensors only: it has a Sensors page and no ΟΑΣΑ announcements feed.
 const navItems = () => NAV.filter(([path]) => (demoData ? path !== 'news' : path !== 'sensors'));
@@ -160,7 +162,12 @@ function renderTray() {
       li = h('li', { dataset: { id: item.id } }, h('p', { class: 'tray-what' }), h('p', { class: 'tray-now' }),
         h('button', { type: 'button', class: 'btn btn-quiet' }));
       li.querySelector('button').addEventListener('click', () => {
-        if (item.id === 'trip') stopTrip(); else removeWatch(item.id);
+        // Tolerance for error: ending a trip asks first; a stopped alert can be undone.
+        if (item.id === 'trip') { if (confirm(t('tripStopConfirm'))) stopTrip(); return; }
+        const w = state.watches.find(x => x.id === item.id);
+        const what = li.querySelector('.tray-what')?.textContent || '';
+        removeWatch(item.id);
+        if (w) offerUndo(t('undoStopped', { what }), () => { state.watches.push(w); save('watches'); announce(t('undone')); });
       });
     }
     existing.delete(item.id);
@@ -226,6 +233,29 @@ function renderTray() {
 }
 on('watches', renderTray);
 on('tray', renderTray);
+
+// ------------------------------------------------------------ undo
+// Shown under the tray for 15 s after an alert is stopped. Focus moves to the button, so keyboard
+// and screen-reader users can undo at once; the message is also announced.
+let undoTimer;
+function offerUndo(text, restore) {
+  const box = $('#undo'), btn = $('#undo-btn');
+  clearTimeout(undoTimer);
+  $('#undo-text').textContent = text;
+  btn.textContent = t('undo');
+  box.hidden = false;
+  const close = () => {
+    clearTimeout(undoTimer);
+    const hadFocus = box.contains(document.activeElement);
+    box.hidden = true;
+    btn.onclick = null;
+    if (hadFocus) focusEl($('#tray:not([hidden]) button') || $('#page-title') || $('#main'));
+  };
+  btn.onclick = () => { restore(); close(); };
+  announce(text);
+  btn.focus();
+  undoTimer = setTimeout(close, 15000);
+}
 on('trip', renderTray);
 
 // ------------------------------------------------------------ router

@@ -421,7 +421,12 @@ details ul { padding-left: 1.4rem; }
   background: var(--sun); color: var(--sun-ink); border: 3px solid var(--sun-ink); border-radius: var(--radius);
   box-shadow: 0 .5rem 2rem rgba(0, 0, 0, .35); max-height: 40dvh; overflow: auto;
 }
-#banner p { margin: 0; flex: 1 1 14rem; font-weight: 800; font-size: 1.2rem; white-space: pre-line; }
+#banner p { margin: 0; font-weight: 750; font-size: 1.15rem; white-space: pre-line; }
+/* symbol + short title + details: the kind of alert is clear at a glance (docs/frontend-deck-basis.md) */
+#banner .banner-body { flex: 1 1 14rem; min-width: 0; }
+#banner .banner-title { font-weight: 900; font-size: 1.35rem; line-height: 1.25; margin-bottom: .15rem; }
+.banner-icon { font-size: 2.4rem; line-height: 1; flex: none; }
+.banner-icon:empty { display: none; }
 #banner.is-bad { background: #8F1730; color: #FFFFFF; border-color: #FFFFFF; }
 .btn-banner, .btn-banner:hover { background: var(--sun-ink); color: #FFFFFF; border-color: var(--sun-ink); font-weight: 850; min-width: 6rem; }
 #banner.is-bad .btn-banner, #banner.is-bad .btn-banner:hover { background: #FFFFFF; color: #8F1730; border-color: #FFFFFF; }
@@ -439,6 +444,37 @@ details ul { padding-left: 1.4rem; }
 /* reduced motion: the frame simply appears for 3 s, with no fading or pulsing */
 [data-motion="reduce"] #flash.flash-soft, [data-motion="reduce"] #flash.flash-strong { animation: hold 3s steps(1, end) 1; }
 @keyframes hold { 0% { opacity: 1; } 100% { opacity: 0; } }
+
+/* ---------------------------------------------------------------- workshop-deck refactor: setup, help, undo */
+.undo { max-width: 54rem; margin: 0 auto 1rem; display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center;
+  padding: .6rem 1rem; border: 2px solid var(--ink); border-radius: var(--radius); background: var(--card); }
+.undo p { margin: 0; flex: 1 1 14rem; font-weight: 700; }
+.notice-ok { border-color: var(--good); background: var(--good-bg); color: var(--ink); display: block; }
+.setup-card, .stepfree-card { border-inline-start: .3rem solid var(--route); }
+.setup-card h2, .stepfree-card h2 { display: flex; align-items: center; gap: .4rem; }
+.needs .need { padding: .35rem 0; border-top: 1px solid var(--line); }
+.needs .need:first-of-type { border-top: 0; }
+.needs .need label { font-weight: 650; }
+.setup-result h2 { margin-top: 1rem; }
+.tag-claim { font-weight: 600; border-style: dashed; }
+.help-steps, .help-alerts, .chain { list-style: none; padding: 0; margin: 0; }
+.help-steps { counter-reset: step; }
+.help-steps > li, .chain > li, .help-alert { display: flex; gap: .5rem .85rem; align-items: flex-start; padding: .7rem 0; border-top: 1px solid var(--line); }
+.help-steps > li:first-child, .chain > li:first-child, .help-alert:first-child { border-top: 0; }
+.help-steps > li::before { counter-increment: step; content: counter(step); flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 2rem; height: 2rem; border-radius: 50%; background: var(--badge); color: var(--badge-ink); font-weight: 900; }
+.help-ico { flex: none; width: 2.2rem; font-size: 1.6rem; line-height: 1.2; text-align: center; }
+.help-ico-big { font-size: 2.2rem; }
+.help-alert { flex-wrap: wrap; align-items: center; }
+.help-alert-body { flex: 1 1 16rem; min-width: 0; }
+.help-alert h3, .chain h3 { margin: 0; font-size: 1.1rem; }
+.help-alert p, .chain p { margin: .15rem 0; }
+.chain > li { position: relative; }
+.chain > li + li::before { content: ""; position: absolute; left: 1.05rem; top: -.55rem; height: .9rem; border-left: .2rem solid var(--route); }
+.chain-link { font-weight: 700; display: inline-flex; align-items: center; min-height: 2.75rem; }
+.help-limits > li { padding: .45rem 0; }
+.help-112 strong { font-weight: 750; }
+.help-src { display: block; margin-top: .2rem; }
 
 /* ---------------------------------------------------------------- map */
 .map-wrap { margin-top: .75rem; }
@@ -461,7 +497,7 @@ details ul { padding-left: 1.4rem; }
 
 /* ---------------------------------------------------------------- Windows high contrast / forced colours */
 @media (forced-colors: active) {
-  .badge, .chip, .tag, .bus-chip, .btn, .card, .tray, #banner, .site-nav a { border: 2px solid CanvasText; }
+  .badge, .chip, .tag, .bus-chip, .btn, .card, .tray, .undo, #banner, .site-nav a { border: 2px solid CanvasText; }
   .toggle[aria-pressed="true"], .site-nav a[aria-current] { border-width: 4px; }
   :focus-visible { outline: 3px solid Highlight; box-shadow: none; }
   #flash { box-shadow: inset 0 0 0 1rem Highlight; }

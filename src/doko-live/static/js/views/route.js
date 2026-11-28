@@ -112,7 +112,8 @@ export async function render(ctx) {
       h('div', { class: 'stop-main' },
         h('a', { href: '#/stop/' + s.code, class: 'stop-link' }, nameNode(s.descr, s.descrEng)),
         s.street && s.street !== s.descr ? h('span', { class: 'muted stop-street' }, ' · ', nameNode(s.street, s.streetEng)) : null,
-        s.amea ? h('span', { class: 'tag' }, icon('♿'), ' ', t('accessibleStop')) : null),
+        // A source's claim, shown as such: no wheelchair badge, since a label is not a working route (deck slide 24).
+        s.amea ? h('span', { class: 'tag tag-claim' }, icon('ℹ'), ' ', t('accessibleStop')) : null),
       target, busHere, h('div', { class: 'stop-actions' }, btn));
     rowsByIdx[i] = { li, busHere, target, code: s.code };
     return li;

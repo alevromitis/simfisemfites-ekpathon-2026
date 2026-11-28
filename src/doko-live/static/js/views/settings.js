@@ -38,6 +38,10 @@ function select(key, label, values, fmt, onChange) {
 export async function render(ctx) {
   const { root } = ctx;
   ctx.heading(t('settingsTitle'));
+  // The quick, needs-based way in first; every setting below stays individually adjustable.
+  root.append(h('p', { class: 'actions' },
+    h('a', { class: 'btn btn-primary', href: '#/setup' }, icon('✓'), ' ', t('setupLink')),
+    h('a', { class: 'btn', href: '#/help' }, icon('❓'), ' ', t('setupHelp'))));
   const refocus = id => relang().then(() => document.getElementById(id)?.focus());
 
   root.append(section(t('setLook'), { id: 'look' },

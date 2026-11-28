@@ -47,5 +47,9 @@ Reviewed 28 November 2026 for the browser-based ΕΚΠΑthon demo.
   - **Layout:** no horizontal overflow on the Sensors page at 320 px.
   - **Contrast:** the new styles use only the existing theme colours. The bundled contrast checker still passes.
   - **Server:** the trigger endpoint rejected writes from other sites (403), non-JSON writes (415) and unknown actions (400). In live mode `/api/sensors` answers 404.
+- The workshop-deck refactor (28 November 2026, see [docs/frontend-deck-basis.md](../../docs/frontend-deck-basis.md)) added a needs-based setup, a "How it works" page, an alert symbol and title, and undo for stopped alerts. It was checked in a browser, but **not with axe-core**.
+  - **Flows:** the setup changed the settings it says it changes and moved focus to the result. Undo restored a stopped lift watch from the keyboard. The Help "try" buttons produced each alert kind, and screen readers got "title: text".
+  - **Layout and language:** no horizontal overflow at 320 px with 150% text on home, setup, help, settings, route, lifts and sensors. Greek and English both render.
+  - **Contrast:** the new styles use only the existing theme colours, and the bundled contrast checker passes.
 
 Automated checks cover part of WCAG. The demo uses WCAG 2.2 AA as a target and makes no conformance or certification claim. Complete representative rider testing on physical devices and broader assistive-technology testing before making a conformance claim. Physical vibration patterns, Android TalkBack, iOS VoiceOver and real journeys with weak GPS remain to be evaluated.

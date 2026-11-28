@@ -21,6 +21,12 @@ export const PATTERNS = {
   problem: [1000],                               // one long
   test: [150, 120, 150],
 };
+PATTERNS.train = PATTERNS.bus; // "your vehicle is coming": the same two short pulses for a bus or a train
+// Each kind of alert has its own symbol and title, so it is recognisable at a glance and without reading
+// (universal design principle 4, perceptible information; UDL 1.2 and 2.1). The symbol is decorative:
+// the title is real text, read by screen readers and repeated in the history and notifications.
+export const ALERT_ICONS = { bus: '🚌', train: '🚇', prepare: '🔔', getoff: '🚪', lift: '🛗', news: '📢', problem: '⚠️', test: '✓' };
+export const alertTitle = kind => t('alertT_' + (ALERT_ICONS[kind] ? kind : 'news'));
 export const canVibrate = () => native.isNative || typeof navigator.vibrate === 'function';
 export function vibrate(kind, force = false) {
   if ((!state.settings.vibrate && !force) || !canVibrate()) return false;
@@ -71,19 +77,23 @@ function flash(bad) {
 }
 
 async function notifySystem(text, kind) {
-  if (native.isNative) { if (document.hidden && state.settings.notify !== false) native.notify('Doko', text, kind); return; }
+  const title = `Doko · ${alertTitle(kind)}`;
+  if (native.isNative) { if (document.hidden && state.settings.notify !== false) native.notify(title, text, kind); return; }
   if (!('Notification' in window) || Notification.permission !== 'granted' || !document.hidden) return;
   const opts = { body: text, tag: 'doko-' + kind, silent: true, icon: '/icon.svg', lang: lang() };
   try {
     const reg = await navigator.serviceWorker?.getRegistration();
-    if (reg) return void reg.showNotification('Doko', opts);
-    new Notification('Doko', opts);
+    if (reg) return void reg.showNotification(title, opts);
+    new Notification(title, opts);
   } catch { /* some browsers only allow notifications from a service worker */ }
 }
 
 export function alertUser({ text, kind = 'bus', mood = 'alert', bad = false, quiet = false }) {
   const banner = document.getElementById('banner');
+  const title = alertTitle(kind);
   document.getElementById('banner-face').innerHTML = dokoSvg(mood);
+  document.getElementById('banner-icon').textContent = ALERT_ICONS[kind] || ALERT_ICONS.news;
+  document.getElementById('banner-title').textContent = title;
   document.getElementById('banner-text').textContent = text;
   banner.classList.toggle('is-bad', bad);
   banner.hidden = false;
@@ -91,7 +101,7 @@ export function alertUser({ text, kind = 'bus', mood = 'alert', bad = false, qui
   if (!quiet) flash(bad);
   vibrate(kind);
   notifySystem(text, kind);
-  announceNow(text);
+  announceNow(`${title}: ${text}`);
   addLog(kind, text);
   setTitleAlert(true);
   clearTimeout(hideTimer);
@@ -350,7 +360,7 @@ async function checkSensors() {
       const hit = next.find(x => x.min <= w.threshold && !w.fired.includes(x.train));
       if (hit) {
         w.fired.push(hit.train);
-        alertUser({ kind: 'bus', mood: 'alert', text: t('alertMetro', { to: w.to, station: w.stationName, eta: etaText(hit.min) }) });
+        alertUser({ kind: 'train', mood: 'alert', text: t('alertMetro', { to: w.to, station: w.stationName, eta: etaText(hit.min) }) });
         removeWatch(w.id); // one alert per request, like a bus alert
       }
     }

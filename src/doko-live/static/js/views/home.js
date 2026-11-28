@@ -1,14 +1,18 @@
 import { h, icon, sr, fmtClock, linesInText } from '../util.js';
 import { t, lang } from '../i18n.js';
-import { state, on, save } from '../store.js';
+import { state, on, save, hasNeed } from '../store.js';
 import { section, nameNode, lineBadge, etaText, nice, focusEl, announce } from '../ui.js';
 import { demoData, getArrivals, getRoutesForStop, getNews, getLines } from '../api.js';
-import { linesIndex } from '../alerts.js';
+import { linesIndex, ALERT_ICONS, alertTitle } from '../alerts.js';
 
 export async function render(ctx) {
   const { root } = ctx;
   ctx.heading(t('homeTitle'));
   root.append(h('p', { class: 'home-intro lead' }, t(demoData ? 'demoHome' : 'homeIntro')));
+  // Personalise by need, not diagnosis (deck slide 6). Offered until done or put off; always in Settings and Help.
+  if (!state.settings.setupSeen) root.append(setupCard());
+  // Riders who said they need a step-free route see lifts and escalators first (deck slides 16–17: the chain).
+  if (hasNeed('stepfree')) root.append(stepFreeCard());
   if (demoData) root.append(h('div', { class: 'actions' },
     h('a', { href: '#/stop/90101', class: 'btn btn-primary' }, t('demoStop')),
     h('a', { href: '#/route/9011', class: 'btn' }, t('demoRoute')),
@@ -34,6 +38,31 @@ export async function render(ctx) {
   ctx.onCleanup(on('log', () => renderHistory(history)));
   if (state.favLines.length) renderMyNews(news, ctx.signal);
   await favStopsLive(favStops, ctx);
+}
+
+function setupCard() {
+  const later = h('button', { type: 'button', class: 'btn' }, t('setupCardLater'));
+  const card = h('section', { class: 'card setup-card', id: 'setup-card', 'aria-labelledby': 'setup-card-h' },
+    h('h2', { id: 'setup-card-h' }, icon('✓'), ' ', t('setupCardTitle')),
+    h('p', {}, t('setupCardText')),
+    h('div', { class: 'actions' }, h('a', { class: 'btn btn-primary', href: '#/setup' }, t('setupCardGo')), later));
+  later.addEventListener('click', () => {
+    state.settings.setupSeen = true;
+    save();
+    const next = card.nextElementSibling;
+    card.remove();
+    focusEl(next?.querySelector('h2') || next || document.getElementById('page-title'));
+  });
+  return card;
+}
+
+function stepFreeCard() {
+  const n = state.watches.filter(w => w.kind === 'lift').length;
+  return h('section', { class: 'card stepfree-card', id: 'stepfree', 'aria-labelledby': 'stepfree-h' },
+    h('h2', { id: 'stepfree-h' }, icon('🛗'), ' ', t('stepFreeTitle')),
+    h('p', {}, t('stepFreeText')),
+    n ? h('p', { class: 'muted' }, t('stepFreeWatching', { n })) : null,
+    h('p', {}, h('a', { class: 'btn btn-primary', href: '#/lifts' }, t('stepFreeGo'), ' ', icon('→'))));
 }
 
 function stopCodeForm() {
@@ -85,7 +114,9 @@ function renderHistory(box) {
     h('p', { class: 'hint' }, t('historyHint')),
     items.length
       ? h('ol', { class: 'history' }, items.map(e => h('li', { class: 'hist-' + e.kind },
-          h('time', { datetime: new Date(e.at).toISOString() }, fmtClock(e.at)), ' ', h('span', {}, e.text))))
+          h('time', { datetime: new Date(e.at).toISOString() }, fmtClock(e.at)), ' ',
+          icon(ALERT_ICONS[e.kind] || ALERT_ICONS.news), ' ',
+          h('span', {}, t('historyKind', { title: alertTitle(e.kind), text: e.text })))))
       : h('p', { class: 'muted' }, t('noHistory')),
     items.length ? clear : null));
 }

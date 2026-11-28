@@ -57,7 +57,7 @@ Live data availability depends on the source and network. ΟΑΣΑ worked from A
 
 ## Accessibility and verification
 
-The demo targets WCAG 2.2 Level AA. It provides a skip link, visible keyboard focus, labelled controls, text alternatives to maps, Greek and English, adjustable text and contrast, reduced motion, adjustable alert duration, and a pause control on the main live data views. See [standards and verification](STANDARDS.md) for the assessment scope and evidence.
+The demo targets WCAG 2.2 Level AA. Its design follows the ΕΚΠΑthon accessibility workshop: personalisation by need rather than diagnosis (**Τι χρειάζεσαι εδώ;**), instructions that are themselves accessible (**Πώς δουλεύει**), and alerts that are recognisable by symbol and title. See [docs/frontend-deck-basis.md](../../docs/frontend-deck-basis.md). It provides a skip link, visible keyboard focus, labelled controls, text alternatives to maps, Greek and English, adjustable text and contrast, reduced motion, adjustable alert duration, and a pause control on the main live data views. See [standards and verification](STANDARDS.md) for the assessment scope and evidence.
 
 Keep the app open for alerts. Background tabs may slow refreshes. GPS and system notifications need localhost or HTTPS. Vibration depends on browser and hardware support. Check **Settings → Send a test alert** to see the cues available on your device.
 

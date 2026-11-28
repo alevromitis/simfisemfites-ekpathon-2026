@@ -41,5 +41,9 @@ select{width:100%;min-height:3.25rem;font:inherit;padding:.5rem .75rem;border-ra
 #flash.on{animation:flash 1.2s ease-out 1}
 @keyframes flash{0%{border-width:18px}100%{border-width:0}}
 @media (prefers-reduced-motion:reduce){#flash.on{animation:none;border-width:10px}}
+[data-motion="reduce"] #flash.on{animation:none;border-width:10px}
+#banner p{margin:0}
+#banner .banner-head{font-size:1.5rem;font-weight:900;margin-bottom:.2rem}
+#banner #banner-text{font-weight:700}
 footer{max-width:34rem;margin:0 auto;padding:0 1rem 2rem;color:var(--mut);font-size:.95rem}
 footer a{color:inherit;font-weight:700}

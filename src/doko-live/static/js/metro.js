@@ -22,6 +22,7 @@ const T = {
     end: 'End ride', done: 'You made it! 🎉', arrivedChange: 'Time to change trains', notYet: 'Not yet, go back one stop',
     est: 'No GPS underground, so times are estimates. Tap the button at each station to keep Doko in sync.',
     demo: 'Demo: speed up ×20', prepOff: 'Next stop: get off at {st}', doOff: 'Get off now at {st}', prepChange: 'Next stop: change at {st}', doChange: 'Change now at {st}',
+    alertPrep: 'Get ready', alertOff: 'Get off now', alertChange: 'Change trains', help: 'How Doko works',
     ok: 'OK', fullApp: 'Buses, lifts & announcements →', offline: 'Works offline', svc: 'Service changes happen (for example night works on Line 3): check the announcements.', lang: 'Ελληνικά',
   },
   el: {
@@ -39,6 +40,7 @@ const T = {
     end: 'Τέλος διαδρομής', done: 'Έφτασες! 🎉', arrivedChange: 'Ώρα για αλλαγή τρένου', notYet: 'Όχι ακόμα, πίσω μία στάση',
     est: 'Δεν υπάρχει GPS υπογείως, άρα οι ώρες είναι εκτιμήσεις. Πάτα το κουμπί σε κάθε σταθμό για να μένει συγχρονισμένο το Doko.',
     demo: 'Επίδειξη: ταχύτητα ×20', prepOff: 'Επόμενη στάση: κατέβα στο {st}', doOff: 'Κατέβα τώρα στο {st}', prepChange: 'Επόμενη στάση: άλλαξε στο {st}', doChange: 'Άλλαξε τώρα στο {st}',
+    alertPrep: 'Ετοιμάσου', alertOff: 'Κατέβα τώρα', alertChange: 'Άλλαξε τρένο', help: 'Πώς δουλεύει το Doko',
     ok: 'Εντάξει', fullApp: 'Λεωφορεία, ανελκυστήρες και ανακοινώσεις →', offline: 'Δουλεύει χωρίς internet', svc: 'Γίνονται έκτακτες αλλαγές (π.χ. νυχτερινά έργα στη Γραμμή 3): δες τις ανακοινώσεις.', lang: 'English',
   },
 };
@@ -49,7 +51,18 @@ const store = {
   get(k, d = null) { try { const v = localStorage.getItem('doko.metro.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { v == null ? localStorage.removeItem('doko.metro.' + k) : localStorage.setItem('doko.metro.' + k, JSON.stringify(v)); } catch { /* private mode */ } },
 };
-let lang = store.get('lang') || (navigator.language?.startsWith('el') ? 'el' : 'en');
+// The main app saves only settings that differ from its defaults, so a saved state without "lang" means Greek.
+const appPrefs = (() => {
+  for (const key of ['doko.v1', 'doko.demo.v1']) {
+    try { const raw = localStorage.getItem(key); if (raw) return { lang: 'el', ...(JSON.parse(raw).settings || {}) }; } catch { /* private mode */ }
+  }
+  return {};
+})();
+let lang = store.get('lang') || appPrefs.lang || (navigator.language?.startsWith('el') ? 'el' : 'en');
+if (+appPrefs.textSize > 100) document.documentElement.style.fontSize = `${Math.min(250, +appPrefs.textSize)}%`;
+if (appPrefs.motion === 'reduce') document.documentElement.dataset.motion = 'reduce';
+// On the web the full app is "/", in the phone build it is "/app.html" (mobile/scripts/sync-web.mjs).
+const appHref = (hash = '') => (native.isNative ? '/app.html' : '/') + hash;
 const t = (k, p = {}) => (T[lang][k] ?? k).replace(/\{(\w+)\}/g, (_, x) => p[x]);
 const nm = id => S.get(id)[lang];
 const $ = id => document.getElementById(id);
@@ -90,11 +103,15 @@ function vibrate(kind) {
   if (native.isNative) return native.vibratePattern(p);
   try { return navigator.vibrate?.(p); } catch { return false; }
 }
+const ALERT = { prep: ['🔔', 'alertPrep'], off: ['🚪', 'alertOff'], change: ['🔁', 'alertChange'] };
 function fire(kind, text) {
+  const [ico, key] = ALERT[kind] || ALERT.prep;
+  $('banner-icon').textContent = ico;
+  $('banner-title').textContent = t(key);
   $('banner-text').textContent = text;
   $('banner').hidden = false;
   $('sr').textContent = '';
-  setTimeout(() => { $('sr').textContent = text; }, 50);
+  setTimeout(() => { $('sr').textContent = `${t(key)}: ${text}`; }, 50);
   const f = $('flash'); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on');
   vibrate(kind);
   document.title = '🔔 ' + t('title');
@@ -294,7 +311,8 @@ function render({ focus = '#h' } = {}) {
   const view = screen === 'ride' && ride ? rideView() : screen === 'plan' && result?.legs ? planView() : askView();
   const root = $('app');
   root.replaceChildren(screen === 'ask' ? h('p', { class: 'hero' }, t('tag')) : '', view);
-  $('foot').replaceChildren(h('p', {}, '✈ ' + t('offline') + ' · ', h('a', { href: '/app.html' }, t('fullApp'))), h('p', {}, t('svc')));
+  $('foot').replaceChildren(h('p', {}, '✈ ' + t('offline') + ' · ', h('a', { href: appHref() }, t('fullApp'))),
+    h('p', {}, h('a', { href: appHref('#/help') }, t('help'))), h('p', {}, t('svc')));
   if (screen === 'ride') updateRide();
   root.querySelector(focus)?.focus({ preventScroll: false });
 }

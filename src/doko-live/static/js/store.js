@@ -17,7 +17,11 @@ export const DEFAULT_SETTINGS = {
   srAnnounce: false,
   newsAlerts: true,
   demo: false,
+  // "What do you need here?" (views/setup.js): needs, never a diagnosis. Comma-separated, e.g. "sound,stepfree".
+  needs: '',
+  setupSeen: false,     // the home page stops offering the setup once it was done or put off
 };
+export const hasNeed = need => String(state.settings?.needs || '').split(',').includes(need);
 
 function read() {
   try { return JSON.parse(localStorage.getItem(storageKey) || '{}') || {}; } catch { return {}; }
