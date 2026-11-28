@@ -1,7 +1,14 @@
-"""Synthetic transit data for presentations without live provider requests."""
+"""Synthetic transit data for presentations without live provider requests.
+
+The network (stops, routes, timetables) is sample data. Everything that moves or breaks comes from
+the virtual sensors in sensors.py: bus arrivals and positions, lifts and escalators, announcements.
+No ΟΑΣΑ or ΣΤΑΣΥ feed is used.
+"""
 from datetime import datetime
 import unicodedata
 from zoneinfo import ZoneInfo
+
+from sensors import SensorNet
 
 ATHENS = ZoneInfo("Europe/Athens")
 STOPS = [
@@ -18,6 +25,11 @@ ROUTES = [
 ]
 LINES = [dict(line_code=901, line_id="901", line_descr=ROUTES[0]["RouteDescr"],
               line_descr_eng=ROUTES[0]["RouteDescrEng"], ml_code=901, sdc_code=1, mld_master=1)]
+# Names as people write them, for the text of announcements
+TITLES = {90101: "Σύνταγμα", 90102: "Εθνικός Κήπος", 90103: "Βασιλίσσης Σοφίας", 90104: "Ευαγγελισμός"}
+
+# The virtual sensor network starts when the demo server starts.
+NET = SensorNet([dict(code=code, el=TITLES[code], en=en, lat=lat, lng=lng) for code, _el, en, lat, lng in STOPS], ROUTES)
 
 
 def stop_rows(stops):
@@ -42,8 +54,7 @@ def oasa(action, params, now):
         _, el, en, lat, lng = stop
         return [dict(stop_descr=el, stop_descr_matrix_eng=en, stop_lat=lat, stop_lng=lng)]
     if action == "getStopArrivals" and stop:
-        return [dict(route_code=9011, veh_code=101, btime2=1),
-                dict(route_code=9012, veh_code=102, btime2=8)]
+        return NET.bus_arrivals(code)  # from the buses' position sensors
     if action in {"webGetStops", "webRouteDetails", "getBusLocation"} and route:
         ordered = STOPS if route["RouteType"] == 1 else STOPS[::-1]
         if action == "webGetStops":
@@ -51,9 +62,7 @@ def oasa(action, params, now):
         if action == "webRouteDetails":
             return [dict(routed_y=lat, routed_x=lng, routed_order=i)
                     for i, (_, _, _, lat, lng) in enumerate(ordered)]
-        _, _, _, lat, lng = ordered[1]
-        return [dict(VEH_NO=100 + route["RouteType"], CS_LAT=lat, CS_LNG=lng,
-                     VEH_HEADING=90, CS_DATE=now.strftime("%Y-%m-%d %H:%M:%S"))]
+        return NET.bus_positions(code)
     if action == "getScheduleDaysMasterline" and code == "901":
         return [dict(sdc_code=1, sdc_descr="ΚΑΘΗΜΕΡΙΝΕΣ", sdc_descr_eng="Weekdays"),
                 dict(sdc_code=2, sdc_descr="ΣΑΒΒΑΤΟΚΥΡΙΑΚΟ", sdc_descr_eng="Weekend")]
@@ -86,34 +95,19 @@ def geocode(query, lang):
 def payload(path, query):
     now = datetime.now(ATHENS)
     lang = query.get("lang", "el")
-    en = lang == "en"
     if path == "/api/oasa":
         data = oasa(query.get("act"), [query.get("p" + str(i)) for i in range(1, 4)], now)
     elif path == "/api/geocode":
         data = geocode(query.get("q", ""), lang)
     elif path == "/api/health":
-        data = {"ok": True, "demo": True}
+        data = {"ok": True, "demo": True, "sensors": True}
+    elif path == "/api/sensors":
+        since = query.get("since", "")
+        data = NET.snapshot(int(since) if since.isdigit() and len(since) < 12 else None)
     elif path == "/api/alerts":
-        data = [{
-            "id": 1, "date": now.replace(hour=0, minute=0, second=0, microsecond=0).isoformat(),
-            "lang": "en" if en else "el",
-            "title": "Sample notice · Line 901 stop relocation" if en else "Δείγμα · Μεταφορά στάσης γραμμής 901",
-            "blocks": [{"t": "p", "text": (
-                "In this example, line 901 boards at the temporary stop by the park entrance."
-                if en else "Στο παράδειγμα, η γραμμή 901 επιβιβάζει από την προσωρινή στάση στην είσοδο του κήπου."
-            )}],
-        }]
+        data = []  # no ΟΑΣΑ feed in the demo: announcements come from the speaker sensors (/api/sensors)
     elif path == "/api/lifts":
-        data = {"lines": [{"id": 3, "name": "Sample" if en else "Δείγμα", "stations": [
-            {"name": "Syntagma" if en else "ΣΥΝΤΑΓΜΑ", "status": "warning", "lifts": [
-                {"name": "Street to concourse" if en else "Οδός προς επίπεδο εισιτηρίων", "ok": False},
-                {"name": "Concourse to platform" if en else "Επίπεδο εισιτηρίων προς αποβάθρα", "ok": True},
-            ]},
-            {"name": "Evangelismos" if en else "ΕΥΑΓΓΕΛΙΣΜΟΣ", "status": "ok", "lifts": [
-                {"name": "Street to concourse" if en else "Οδός προς επίπεδο εισιτηρίων", "ok": True},
-                {"name": "Concourse to platform" if en else "Επίπεδο εισιτηρίων προς αποβάθρα", "ok": True},
-            ]},
-        ]}]}
+        data = NET.lifts()  # from the lift and escalator sensors
     else:
         raise KeyError(path)
     return {"data": data, "fetchedAt": int(now.timestamp() * 1000), "stale": False}

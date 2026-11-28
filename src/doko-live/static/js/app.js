@@ -3,7 +3,7 @@ import { state, on, setSetting, loadState } from './store.js';
 import { setLang, t, lang } from './i18n.js';
 import { h, $, icon, sr } from './util.js';
 import { announce, errorBox, distText, etaText, focusEl } from './ui.js';
-import { initBanner, startEngine, setBaseTitle, registerWorker, removeWatch } from './alerts.js';
+import { initBanner, startEngine, setBaseTitle, registerWorker, removeWatch, pickLang } from './alerts.js';
 import { activeTrip, stopTrip } from './trip.js';
 import { doko } from './mascot.js';
 import { demoData, detectDemo } from './api.js';
@@ -11,7 +11,7 @@ import { demoData, detectDemo } from './api.js';
 const ROUTES = [
   [/^$/, 'home'], [/^nearby$/, 'nearby'], [/^lines$/, 'lines'], [/^line\/(\d{1,9})$/, 'line'],
   [/^route\/(\d{1,9})$/, 'route'], [/^stop\/(\d{1,9})$/, 'stop'], [/^schedule\/(\d{1,9})$/, 'schedule'],
-  [/^plan$/, 'plan'], [/^news$/, 'news'], [/^lifts$/, 'lifts'], [/^settings$/, 'settings'],
+  [/^plan$/, 'plan'], [/^news$/, 'news'], [/^lifts$/, 'lifts'], [/^sensors$/, 'sensors'], [/^settings$/, 'settings'],
 ];
 const NAV = [
   ['', 'navHome', ['home']],
@@ -20,8 +20,11 @@ const NAV = [
   ['plan', 'navPlan', ['plan']],
   ['news', 'navNews', ['news']],
   ['lifts', 'navLifts', ['lifts']],
+  ['sensors', 'navSensors', ['sensors']],
   ['settings', 'navSettings', ['settings']],
 ];
+// The demo runs on virtual sensors only: it has a Sensors page and no ΟΑΣΑ announcements feed.
+const navItems = () => NAV.filter(([path]) => (demoData ? path !== 'news' : path !== 'sensors'));
 
 // ------------------------------------------------------------ settings → page
 const mqMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -75,7 +78,7 @@ function renderShell() {
   nav.onkeydown = e => {
     if (e.key === 'Escape' && nav.classList.contains('open')) { e.preventDefault(); closeMenu(); menuBtn.focus(); }
   };
-  const links = NAV.map(([path, key]) => {
+  const links = navItems().map(([path, key]) => {
     const a = h('a', { href: '#/' + path, dataset: { nav: path } }, t(key));
     a.addEventListener('click', e => {
       if (e.button !== 0 || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey ||
@@ -163,7 +166,18 @@ function renderTray() {
     existing.delete(item.id);
     const [what, now, btn] = li.children;
     let whatText = '', nowText = '', btnText = t('stopWatching'), btnSr = '';
-    if (item.trip) {
+    if (item.trip?.type === 'ride') {
+      const tr = item.trip, info = tr.info;
+      whatText = `${t('tripTitle', { stop: tr.target.name })} · ${tr.label}`;
+      nowText = !info ? t('loading') : info.error ? info.error : [
+        t('tripLeft', { n: info.stopsLeft }),
+        info.held ? t('rideHeld') : info.atStop ? t('doorsOpen') : info.next ? t('rideNext', { stop: info.next }) : '',
+        tr.kind === 'bus' && !info.atStop ? t(info.stopRequested ? 'stopReqYes' : 'stopReqNo') : '',
+        tr.kind === 'bus' && info.screen === 'off' ? t('screenOff') : '',
+        info.caption ? t('rideCaption', { text: info.caption }) : '',
+      ].filter(Boolean).join(' · ');
+      btnText = t('tripStop');
+    } else if (item.trip) {
       const tr = item.trip, info = tr.info;
       whatText = t('tripTitle', { stop: tr.target.name });
       nowText = !info ? t('tripWaiting') : info.error ? info.error
@@ -176,9 +190,21 @@ function renderTray() {
       whatText = t('watchArrival', { line: w.lineId, stop: w.stopName, n: w.threshold });
       nowText = !w.last ? t('loading') : w.last.err ? t('watchError') : w.last.min === null ? t('watchNoBus') : t('watchNow', { eta: etaText(w.last.min) });
       btnSr = t('stopWatchingFor', { what: `${w.lineId} · ${w.stopName}` });
+    } else if (item.w.kind === 'line') {
+      const w = item.w, line = t(w.mode === 'metro' ? 'lineMetro' : 'lineBus', { id: w.line });
+      whatText = t('watchLineTray', { line });
+      const last = typeof w.lastText === 'string' ? w.lastText : pickLang(w.lastText);
+      nowText = last ? t('watchLineLast', { text: last }) : t('watchLineWaiting');
+      btnSr = t('stopWatchingFor', { what: line });
+    } else if (item.w.kind === 'metro') {
+      const w = item.w;
+      whatText = t('watchMetro', { station: w.stationName, to: w.to, n: w.threshold });
+      nowText = !w.last ? t('loading') : w.last.min === null ? t('watchNoBus')
+        : t('watchNow', { eta: etaText(w.last.min) }) + (w.last.held ? ' · ' + t('metroDelayed') : '');
+      btnSr = t('stopWatchingFor', { what: `${w.stationName} → ${w.to}` });
     } else {
-      whatText = t('watchLift', { station: item.w.station });
-      nowText = t({ ok: 'stOk', warning: 'stWarning', error: 'stError' }[item.w.status] || 'stUnknown');
+      whatText = t(demoData ? 'watchLift_s' : 'watchLift', { station: item.w.station });
+      nowText = t({ ok: 'stOk', warning: 'stWarning', error: 'stError', escalator: 'stEscalator' }[item.w.status] || 'stUnknown');
       if (item.w.crowd > 0) nowText += ' · ' + t('crowdSummary', { n: item.w.crowd });
       btnSr = t('stopWatchingFor', { what: item.w.station });
     }

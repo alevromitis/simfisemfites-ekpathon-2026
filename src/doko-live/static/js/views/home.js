@@ -11,7 +11,8 @@ export async function render(ctx) {
   root.append(h('p', { class: 'home-intro lead' }, t(demoData ? 'demoHome' : 'homeIntro')));
   if (demoData) root.append(h('div', { class: 'actions' },
     h('a', { href: '#/stop/90101', class: 'btn btn-primary' }, t('demoStop')),
-    h('a', { href: '#/route/9011', class: 'btn' }, t('demoRoute'))));
+    h('a', { href: '#/route/9011', class: 'btn' }, t('demoRoute')),
+    h('a', { href: '#/sensors', class: 'btn' }, t('demoSensors'))));
 
   const shortcuts = h('ul', { class: 'big-links' },
     [['nearby', 'quickNearby'], ['lines', 'quickLines'], ['plan', 'quickPlan']].map(([path, key]) =>

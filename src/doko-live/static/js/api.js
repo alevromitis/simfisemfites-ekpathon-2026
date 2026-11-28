@@ -11,7 +11,7 @@ export class ApiError extends Error {
   constructor(kind, message, status) { super(message); this.kind = kind; this.status = status; }
 }
 
-/** GET by default; passing `body` sends it as a JSON POST (only the rider-report endpoints accept that). */
+/** GET by default; passing `body` sends it as a JSON POST (only the rider-report and sensor-trigger endpoints accept that). */
 export async function api(path, params = {}, { signal, timeout = 20000, body: payload } = {}) {
   const url = new URL(path, window.DOKO_API_BASE || location.origin); // the phone app sets DOKO_API_BASE
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, v);
@@ -146,7 +146,8 @@ export const getSchedule = (ml, sdc, lineCode) => cached(`sched:${ml}:${sdc}:${l
 export const getNews = lang => cached('news:' + lang, () => api('/api/alerts', { lang }), 5 * 60e3);
 export const getLifts = (force = false) => {
   if (force) memo.delete('lifts');
-  return cached('lifts', () => api('/api/lifts'), 3 * 60e3);
+  // STASY's page changes slowly (the server caches it too); the demo's sensors change at any second.
+  return cached('lifts', () => api('/api/lifts'), demoData ? 5e3 : 3 * 60e3);
 };
 export const geocode = (q, lang) => cached(`geo:${lang}:${q}`, async () => (await api('/api/geocode', { q, lang })).data, 3600e3);
 
@@ -168,6 +169,11 @@ function device() {
   return deviceId;
 }
 export const getReports = opts => api('/api/reports', {}, opts);
+
+// ------------------------------------------------------------ virtual sensors (demo only, see sensors.py)
+/** Readings of every sensor, plus the events after `since` (an event id), or the recent ones without it. */
+export const getSensors = (since, opts) => api('/api/sensors', { since: since ?? undefined }, opts);
+export const triggerSensor = action => api('/api/sensors/trigger', {}, { body: { action } });
 export const sendReport = (kind, station) => api('/api/reports', {}, { body: { kind, station, device: device() } });
 export const voteReport = (id, vote) => api('/api/reports/vote', {}, { body: { id, vote, device: device() } });
 

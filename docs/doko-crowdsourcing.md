@@ -1,5 +1,7 @@
 # Doko crowdsourcing: what to borrow from Waze
 
+> **Scope update (Sat 28/11, afternoon):** the team decided that Doko's demo runs on **virtual, hypothetical sensors** ([doko-sensors.md](doko-sensors.md)). Crowdsourcing is no longer the main source. The built rider reports stay as an extra, next to the sensors, for problems no sensor catches. **Gamification is out of scope**: points, ranks, leaderboards, "your report helped N riders" and rewards are not built. The hearing-rider announcement relay below is replaced by announcement capture from the speaker system itself. The rest of this page is kept as research.
+
 How Waze gets its information from drivers, which transit apps already copied the model, and what a crowd version of **Doko** could look like (see [HANDOFF.md](../HANDOFF.md), [doko-research.md](doko-research.md), [deaf-transport-ideas.md](deaf-transport-ideas.md)). Researched Sat 28/11, 12:00–12:40.
 
 **How facts were checked:** official pages (Waze help and Waze for Cities, Transit, Moovit) and the research papers were read directly. Facts from forums, community wikis or third-party articles are marked as such. Nothing below was decided by the team.

@@ -198,6 +198,7 @@ legend { font-weight: 750; padding: 0 .35rem; }
 .st-warning { color: var(--warn); background: var(--warn-bg); }
 .st-error { color: var(--bad); background: var(--bad-bg); }
 .st-unknown { color: var(--mute); background: var(--card); }
+.st-escalator { color: var(--warn); background: var(--warn-bg); }
 
 /* ---------------------------------------------------------------- notices */
 .notice { display: flex; gap: .75rem; align-items: flex-start; border: 2px solid var(--field); border-radius: var(--radius); padding: .75rem 1rem; background: var(--card); }
@@ -358,6 +359,28 @@ details ul { padding-left: 1.4rem; }
 .report-panel > p { margin: 0 0 .4rem; }
 .report-options { display: flex; flex-wrap: wrap; gap: .5rem; }
 
+/* virtual sensors (demo): the level is also given in words and icons; the coloured edge is extra */
+.sensor-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr)); gap: 1rem; }
+.sensor-events, .vehicle-list, .ctrl-list { list-style: none; margin: 0; padding: 0; }
+.ev { margin-top: .5rem; padding: .5rem .75rem; border: 1px solid var(--line); border-left: .45rem solid var(--field); border-radius: .6rem; background: var(--bg); }
+.ev p { margin: 0; }
+.ev-meta { color: var(--mute); }
+.ev-meta strong { color: var(--ink); }
+.ev-text { font-weight: 650; margin-top: .15rem !important; }
+.ev.is-bad { border-left-color: var(--bad); }
+.ev.is-warn { border-left-color: var(--warn); }
+.ev.is-good { border-left-color: var(--good); }
+.metro-dir { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; }
+.metro-times { font-weight: 750; }
+.metro-dir .tag { margin-left: 0; }
+.vehicle-list > li { padding: .45rem 0; border-top: 1px solid var(--line); }
+.vehicle-list > li:first-child { border-top: 0; }
+.vehicle-list > li.is-held, .vehicle-list > li.is-warn { font-weight: 650; }
+.ride-now { margin-top: .75rem; }
+.ride-now:empty { display: none; }
+.ride-status { font-weight: 750; margin: 0 0 .4rem; }
+.ctrl-list { display: flex; flex-wrap: wrap; gap: .5rem; }
+
 /* home */
 .home-intro { margin-top: .4rem; margin-bottom: 1.4rem; }
 .home-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr)); gap: 1rem; }
@@ -398,7 +421,7 @@ details ul { padding-left: 1.4rem; }
   background: var(--sun); color: var(--sun-ink); border: 3px solid var(--sun-ink); border-radius: var(--radius);
   box-shadow: 0 .5rem 2rem rgba(0, 0, 0, .35); max-height: 40dvh; overflow: auto;
 }
-#banner p { margin: 0; flex: 1 1 14rem; font-weight: 800; font-size: 1.2rem; }
+#banner p { margin: 0; flex: 1 1 14rem; font-weight: 800; font-size: 1.2rem; white-space: pre-line; }
 #banner.is-bad { background: #8F1730; color: #FFFFFF; border-color: #FFFFFF; }
 .btn-banner, .btn-banner:hover { background: var(--sun-ink); color: #FFFFFF; border-color: var(--sun-ink); font-weight: 850; min-width: 6rem; }
 #banner.is-bad .btn-banner, #banner.is-bad .btn-banner:hover { background: #FFFFFF; color: #8F1730; border-color: #FFFFFF; }

@@ -34,4 +34,18 @@ Reviewed 28 November 2026 for the browser-based ΕΚΠΑthon demo.
   - **Contrast:** new borders on the report box measure above 3:1 in all three themes.
   - **Server:** it rejected writes from other sites (403), non-JSON writes (415), oversized or invalid bodies (400) and quick repeat reports (429).
 
+- Virtual sensors were added on 28 November 2026: the Sensors page, sensor watches, rides that follow a vehicle, and lifts with escalators. They were checked in a browser, but **not with axe-core**.
+  - **Flows:** these produced the expected alerts in Greek and English, each with banner, flash and history:
+    - a bus ride gave "get ready" (with the STOP state) and "get off now";
+    - a train ride gave "get ready" and "get off now", with the door side;
+    - a metro arrival watch;
+    - a line watch on a held train;
+    - a station watch on an escalator repair.
+  - **Combined alerts:** several events at once arrive as one alert, one line each.
+  - **Keyboard focus:** it stays on the same "alert me" button while the page redraws every 5 seconds. The live bar can pause the updates (2.2.2).
+  - **Labels and states:** the ride form has labelled selects. An invalid stop sets `aria-invalid`, links the error with `aria-describedby`, and is announced. Toggles expose `aria-pressed`.
+  - **Layout:** no horizontal overflow on the Sensors page at 320 px.
+  - **Contrast:** the new styles use only the existing theme colours. The bundled contrast checker still passes.
+  - **Server:** the trigger endpoint rejected writes from other sites (403), non-JSON writes (415) and unknown actions (400). In live mode `/api/sensors` answers 404.
+
 Automated checks cover part of WCAG. The demo uses WCAG 2.2 AA as a target and makes no conformance or certification claim. Complete representative rider testing on physical devices and broader assistive-technology testing before making a conformance claim. Physical vibration patterns, Android TalkBack, iOS VoiceOver and real journeys with weak GPS remain to be evaluated.

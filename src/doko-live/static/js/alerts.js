@@ -6,7 +6,7 @@
 //   5. a screen-reader announcement, and an entry in the alert history (for anyone who missed it)
 import { state, save, addLog, emit } from './store.js';
 import { t, lang } from './i18n.js';
-import { getArrivals, getLifts, getNews, getLines, getReports } from './api.js';
+import { getArrivals, getLifts, getNews, getLines, getReports, getSensors, demoData } from './api.js';
 import { dokoSvg } from './mascot.js';
 import { announceNow, announce, etaText } from './ui.js';
 import { uid, linesInText, stripAccents } from './util.js';
@@ -148,6 +148,8 @@ export async function requestNotifications() {
 // ------------------------------------------------------------ watches
 // arrival watch: {id, kind:'arrival', stop, stopName, lineId, lineCode, routes:[routeCode], to, threshold, fired:[veh], last}
 // lift watch:    {id, kind:'lift', station, status, seenReports:[reportId], crowd: number of rider reports now}
+// line watch:    {id, kind:'line', line, mode:'bus'|'metro', lastText}   every sensor event on a line (demo)
+// metro watch:   {id, kind:'metro', station, stationName, dir, to, threshold, fired:[trainId], last}   (demo)
 export const arrivalWatches = () => state.watches.filter(w => w.kind === 'arrival');
 export const findArrivalWatch = (stop, lineId) => state.watches.find(w => w.kind === 'arrival' && w.stop === String(stop) && w.lineId === lineId);
 export function addArrivalWatch({ stop, stopName, lineId, lineCode, routes, to, threshold }) {
@@ -167,6 +169,20 @@ export const findLiftWatch = station => state.watches.find(w => w.kind === 'lift
 /** `reportIds`: rider reports already on screen when the rider starts watching; they don't alert again. */
 export function addLiftWatch(station, status, reportIds = []) {
   state.watches.push({ id: uid(), kind: 'lift', station, status, seenReports: [...reportIds], crowd: reportIds.length, created: Date.now() });
+  save('watches');
+  requestTick();
+}
+
+export const findLineWatch = line => state.watches.find(w => w.kind === 'line' && w.line === line);
+export function addLineWatch(line, mode) {
+  state.watches.push({ id: uid(), kind: 'line', line, mode, lastText: '', created: Date.now() });
+  save('watches');
+  requestTick();
+}
+export const findMetroWatch = (station, dir) => state.watches.find(w => w.kind === 'metro' && w.station === station && w.dir === dir);
+export function addMetroWatch({ station, stationName, dir, to, threshold }) {
+  state.watches.push({ id: uid(), kind: 'metro', station, stationName, dir, to, threshold: +threshold || state.settings.threshold,
+    fired: [], last: null, created: Date.now() });
   save('watches');
   requestTick();
 }
@@ -222,6 +238,7 @@ async function checkArrivals() {
 
 const liftStatusText = s => t({ ok: 'stOk', warning: 'stWarning', error: 'stError' }[s] || 'stUnknown');
 async function checkLifts(force) {
+  if (demoData) return; // the demo's lift and escalator sensors report changes themselves (checkSensors)
   const watches = state.watches.filter(w => w.kind === 'lift');
   if (!watches.length || (!force && Date.now() - lastLift < 170e3)) return;
   lastLift = Date.now();
@@ -280,6 +297,67 @@ export function forgetOldVotes(active, cleared) {
   return changed;
 }
 
+// ------------------------------------------------------------ virtual sensors (demo only, see sensors.py)
+// Each sensor event alerts once, even when a ride and several watches all match it.
+const alerted = new Set();
+export const sensorSeen = id => alerted.has(id);
+function markSensor(id) {
+  alerted.add(id);
+  if (alerted.size > 500) alerted.delete(alerted.values().next().value);
+}
+/** The Greek or English version of a {el, en} pair from the server. */
+export const pickLang = o => (o && (o[lang()] || o.el)) || '';
+export const sensorText = e => (e.kind === 'pa' ? t('paText', { source: pickLang(e.source), text: pickLang(e.text) }) : pickLang(e.text));
+/** One alert for all the new events at once (a held train and its announcement arrive together), one line each. */
+export function sensorAlert(events) {
+  const list = [].concat(events).filter(e => !sensorSeen(e.id));
+  if (!list.length) return;
+  list.forEach(e => markSensor(e.id));
+  const bad = list.some(e => e.level === 'bad');
+  const good = list.every(e => e.level === 'good');
+  alertUser({ kind: list.some(e => e.sensor === 'lift' || e.sensor === 'escalator') ? 'lift' : 'news',
+    mood: bad ? 'oops' : good ? 'happy' : 'alert', bad, text: list.map(sensorText).join('\n') });
+}
+
+let sensorCursor = null; // the last event id seen; null = not read yet, so old events never alert
+async function checkSensors() {
+  if (!demoData) return;
+  const watching = state.watches.some(w => w.kind === 'lift' || w.kind === 'line' || w.kind === 'metro');
+  if (!watching) { sensorCursor = null; return; }
+  let r;
+  try { r = await getSensors(sensorCursor); } catch { return; /* try again next round */ }
+  const d = r.data;
+  // After a server restart the ids start again from 1: take the new ones as the baseline, without alerts.
+  const fresh = sensorCursor !== null && d.lastId >= sensorCursor;
+  const events = fresh ? d.events.filter(e => e.id > sensorCursor && !e.routine) : [];
+  sensorCursor = d.lastId;
+  for (const w of state.watches) {
+    const last = w.kind === 'line' && events.filter(e => e.line === w.line).at(-1);
+    if (last) w.lastText = last.text; // {el, en}: the tray shows it in the current language
+  }
+  sensorAlert(events.filter(e => state.watches.some(w => {
+    if (w.kind === 'lift') return !!e.station && normStation(e.station) === normStation(w.station);
+    if (w.kind === 'line') return e.line === w.line;
+    return w.kind === 'metro' && (e.kind === 'held' || e.kind === 'released') && e.dir === w.dir;
+  })));
+  for (const w of state.watches) {
+    if (w.kind === 'lift') {
+      const st = d.metro.stations.find(s => normStation(s.key) === normStation(w.station));
+      if (st) w.status = st.status;
+    } else if (w.kind === 'metro') {
+      const next = d.metro.stations.find(s => s.key === w.station)?.next?.[w.dir] || [];
+      w.last = { min: next.length ? next[0].min : null, held: !!next[0]?.held };
+      const hit = next.find(x => x.min <= w.threshold && !w.fired.includes(x.train));
+      if (hit) {
+        w.fired.push(hit.train);
+        alertUser({ kind: 'bus', mood: 'alert', text: t('alertMetro', { to: w.to, station: w.stationName, eta: etaText(hit.min) }) });
+        removeWatch(w.id); // one alert per request, like a bus alert
+      }
+    }
+  }
+  save();
+}
+
 async function checkNews(force) {
   if (!state.settings.newsAlerts || (!force && Date.now() - lastNews < 9.5 * 60e3)) return;
   lastNews = Date.now();
@@ -314,6 +392,7 @@ async function tick() {
     await checkArrivals();
     await checkLifts();
     await checkReports();
+    await checkSensors();
     await checkNews();
   } finally {
     running = false;

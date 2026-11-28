@@ -3,7 +3,8 @@
 // one stop before the chosen stop ("get ready") and again when arriving ("get off now").
 import { emit } from './store.js';
 import { t } from './i18n.js';
-import { alertUser } from './alerts.js';
+import { alertUser, sensorAlert, pickLang } from './alerts.js';
+import { getSensors } from './api.js';
 import { prepareLine, project, distance } from './util.js';
 import { announce, distText } from './ui.js';
 
@@ -39,6 +40,8 @@ export function stopTrip(silent = false) {
   if (!trip) return;
   if (trip.watchId !== undefined) navigator.geolocation.clearWatch(trip.watchId);
   clearInterval(trip.simTimer);
+  clearInterval(trip.rideTimer);
+  clearTimeout(trip.endTimer);
   try { trip.wake?.release(); } catch { /* already released */ }
   trip = null;
   if (!silent) announce(t('tripEnded'));
@@ -119,4 +122,79 @@ function startSimulation() {
     update(lat, lng, 8);
     if (along >= endAlong) clearInterval(trip.simTimer);
   }, 1000);
+}
+
+// ------------------------------------------------------------ ride with the vehicle's own sensors (demo)
+// The bus or train says where it is (position sensors), whether its doors are open, whether a stop
+// was requested and what its speakers announce. Nothing depends on the phone's GPS, so this also
+// works underground. `stops`: [{code, name}] in travel order; `label`: what the rider is on.
+const sideText = side => t(side === 'left' ? 'sideLeft' : 'sideRight');
+
+export async function startRide({ vehicle, kind, lineId, routeCode, stops, targetIdx, label }) {
+  stopTrip(true);
+  const idx = +targetIdx;
+  if (!(idx > 0 && idx < stops.length)) return null;
+  trip = { type: 'ride', vehicle, kind, lineId, routeCode, label, stops, idx, target: stops[idx],
+    fired: {}, info: null, cursor: null, progressed: false };
+  trip.rideTimer = setInterval(pollRide, 2000);
+  await keepAwake();
+  announce(t('rideStarted', { stop: trip.target.name }));
+  emit('trip');
+  pollRide();
+  return trip;
+}
+
+let polling = false;
+async function pollRide() {
+  const tr = trip;
+  if (!tr || tr.type !== 'ride' || polling) return;
+  polling = true;
+  let d;
+  try { d = (await getSensors(tr.cursor)).data; }
+  catch { if (trip === tr) { tr.info = { ...(tr.info || {}), error: t('watchError') }; emit('trip'); } return; }
+  finally { polling = false; }
+  if (trip !== tr) return; // ended or replaced while we waited
+  const v = [...d.buses, ...d.trains].find(x => x.id === tr.vehicle);
+  if (!v) { tr.info = { error: t('watchError') }; emit('trip'); return; }
+
+  // what this vehicle's sensors said since the last poll (none on the first poll or after a server restart)
+  const fresh = tr.cursor !== null && d.lastId >= tr.cursor;
+  const mine = fresh ? d.events.filter(e => e.id > tr.cursor && e.vehicle === tr.vehicle) : [];
+  for (const e of mine) if (e.kind === 'pa') tr.caption = pickLang(e.text);
+  sensorAlert(mine.filter(e => !e.routine)); // held in the tunnel, a driver announcement, the screen went dark …
+  tr.cursor = d.lastId;
+
+  if (tr.fired.getoff && v.at !== tr.idx) { stopTrip(); return; } // the doors closed after our stop: the rider is off
+  const pos = v.at ?? v.from; // the stop it is at, or the one it just left
+  if (v.phase === 'layover' && tr.progressed && !tr.fired.getoff) { // it reached the end of the line without our stop
+    alertUser({ kind: 'problem', mood: 'oops', bad: true, text: t('alertRideMissed', { stop: tr.target.name }) });
+    stopTrip();
+    return;
+  }
+  if (pos > 0) tr.progressed = true;
+  tr.info = {
+    stopsLeft: Math.max(0, tr.idx - pos), next: v.next !== null ? tr.stops[v.next]?.name : null,
+    atStop: v.at !== null, doors: v.doors, stopRequested: v.stopRequested, screen: v.screen,
+    held: v.held > 0, doorSide: v.doorSide, caption: tr.caption || '', lat: v.lat, lng: v.lng, accuracy: 10,
+  };
+
+  // "get ready" once it is on its way to our stop (for a bus, once the STOP lamp has had a chance to light)
+  if (!tr.fired.prepare && v.from === tr.idx - 1 && (v.kind === 'train' || v.progress >= 0.25)) {
+    tr.fired.prepare = true;
+    const text = v.kind === 'train' ? t('alertPrepareTrain', { stop: tr.target.name, side: sideText(v.doorSide) })
+      : t(v.stopRequested ? 'alertPrepareStop' : 'alertPrepareNoStop', { stop: tr.target.name });
+    alertUser({ kind: 'prepare', mood: 'alert', text });
+  }
+  if (!tr.fired.getoff && v.at === tr.idx) {
+    tr.fired.getoff = tr.fired.prepare = true;
+    const text = v.kind === 'train' ? t('alertGetoffTrain', { stop: tr.target.name, side: sideText(v.doorSide) })
+      : t('alertGetoffBus', { stop: tr.target.name });
+    alertUser({ kind: 'getoff', mood: 'alert', text });
+    tr.endTimer = setTimeout(() => { if (trip === tr) stopTrip(); }, 60e3);
+  } else if (!tr.fired.getoff && pos > tr.idx) { // started too late, or missed it somehow
+    alertUser({ kind: 'problem', mood: 'oops', bad: true, text: t('alertRideMissed', { stop: tr.target.name }) });
+    stopTrip();
+    return;
+  }
+  emit('trip');
 }

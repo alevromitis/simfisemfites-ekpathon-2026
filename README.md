@@ -5,7 +5,7 @@ The theme is *Innovation in Digital Accessibility Technologies for People with D
 
 ## Doko demo
 
-Doko gives Athens transit riders visual and vibration alerts for bus arrivals and when to get off. The demo uses sample data, so it runs without a live transit feed.
+Doko gives Athens transit riders visual and vibration alerts for bus arrivals and when to get off. The demo runs on **virtual sensors**: lifts and escalators, speaker announcements turned into text, train positions in the tunnel, and the bus's screen, doors and STOP. The sensors are hypothetical and simulated, so the demo needs no live transit feed. See [docs/doko-sensors.md](docs/doko-sensors.md).
 
 ```bash
 python3 src/doko-live/server.py --demo

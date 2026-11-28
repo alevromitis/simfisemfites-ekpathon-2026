@@ -10,17 +10,28 @@ From the repository root, run the following with Python 3.9 or newer and system 
 python3 src/doko-live/server.py --demo
 ```
 
-Open [Doko on localhost](http://localhost:8787/). The demo uses sample data in Greek and English. Its pages, route diagrams and alerts work without external data requests or GPS. Use `--port 8788` for a separate browser origin if you already have a live Doko session running.
+Open [Doko on localhost](http://localhost:8787/). The demo runs on **virtual sensors**, in Greek and English. They are hypothetical: Athens buses, trains and stations don't have them today, so `sensors.py` simulates them. The network (stops, routes, timetables) is sample data, and the demo makes no request to ΟΑΣΑ, STASY or any other outside service, and needs no GPS. See [docs/doko-sensors.md](../../docs/doko-sensors.md) for what each sensor is and why.
 
-1. Choose **See arrivals at sample stop 90101** and set an alert for the bus toward Evangelismos. The sample estimate is one minute, so Doko shows the alert as soon as it checks the next arrival.
-2. Return home and choose **Try a ride on sample line 901**. Choose **National Garden** and start the simulation to see the prepare and get-off alerts within a few seconds.
-3. Explore **Announcements**, **Metro lifts**, and **Timetable** for a sample service change, sample lift outage and schedule. For **Plan a trip**, select the sample location and search for **Evangelismos** as the destination.
-4. Try **rider reports** on **Metro lifts** with two tabs; each tab counts as a separate rider. Open a second tab yourself rather than duplicating one, because duplicating copies the tab's rider ID.
+| Sensor | What Doko shows | Where |
+|---|---|---|
+| Lift and escalator status | Each lift and escalator at 5 sample line 3 stations, and alerts when one breaks or is fixed | **Metro lifts**, **Sensors** |
+| Announcement capture | What the bus, train and station speakers say, as text. Routine ones ("Next stop…") appear only during a ride. | **Sensors**, during a ride |
+| Train position (tunnel beacons) | Metro arrival times, trains stopped between stations, and the side the doors open on | **Sensors** |
+| Bus screen, doors and STOP | Whether the next-stop screen works, whether the doors are open, whether someone requested a stop. Bus arrivals and positions come from the buses too. | **Sensors**, stop and route pages |
+
+A 12-minute script repeats while the server runs: an announcement at Syntagma, an escalator failing and being repaired at Evangelismos, a train held in the tunnel, a driver's announcement on bus 901, and a lift at Megaro Moussikis. Bus 102's screen is dark and a Syntagma lift is out from the start. Restart the server to start the script again.
+
+1. Choose **See arrivals at sample stop 90101** and set an alert. The buses move, so the alert fires within about 3 minutes.
+2. Open **Sensors** and, under **Ride with the vehicle's sensors**, pick a bus or train and the stop where you get off. Doko follows the vehicle's own position, not GPS, so this works underground. You get "get ready" (for a bus, it also says whether STOP was pressed; for a train, which side the doors open on) and then "get off now" when the doors open there.
+3. On **Sensors**, turn on **Alert me about every event** for metro line 3 or bus 901, or **Alert me** for a train at a station. Then use **Presenter controls** to make an event happen on cue: break or fix an escalator or lift, hold a train in the tunnel, play a driver announcement, or turn bus 101's screen off. Watchers get the alert within one refresh (20 s by default). Several events at once arrive as one alert, one line each.
+4. **Metro lifts** shows the sensor readings, labelled "Sensors:", with escalators too. Choose **Alert me about changes** for a station to get its sensor events and its station announcements.
+5. **Rider reports** still work alongside the sensors, for problems a sensor can't catch. Use two tabs; each tab counts as a separate rider. Open the second tab yourself rather than duplicating one, because duplicating copies the tab's rider ID.
    1. In tab B, choose **Alert me about changes** for **ΕΥΑΓΓΕΛΙΣΜΟΣ**.
-   2. In tab A, open **Report a problem here** for the same station and choose **Escalator out of service**.
-   3. Within one refresh (20 s by default), tab B shows the alert, labelled as a rider report that is not confirmed.
+   2. In tab A, open **Report a problem here** for the same station and choose **Station closed or trains not stopping**.
+   3. Within one refresh, tab B shows the alert, labelled as a rider report that is not confirmed.
    4. In tab A, answer **No, works now**. The report clears, and tab B shows that riders say it is fixed.
-   5. The sample escalator report at ΣΥΝΤΑΓΜΑ shows how a report looks once 2 riders confirm it.
+   5. The sample escalator report at ΣΥΝΤΑΓΜΑ, which 2 riders confirmed, shows riders and sensors disagreeing: the sensors read the escalator as running.
+6. **Plan a trip** and **Timetable** use the sample network. For **Plan a trip**, select the sample location and search for **Evangelismos**. The demo has no ΟΑΣΑ announcements page; announcements come from the speakers instead.
 
 ## Connect to live sources
 
@@ -32,9 +43,11 @@ The local Python server uses the standard library. For live mode it connects to 
 
 In live mode, requests for nearby stops send rounded coordinates to ΟΑΣΑ. Address search sends the submitted text to Nominatim and, where needed, Photon. The optional basemap uses OpenStreetMap tiles. GPS for get-off alerts is processed in the browser, and the app does not persist coordinates. Favourites, settings and alert history live in browser storage and can be cleared in Settings.
 
-**Rider reports** work in both modes and follow the Waze-style model in [docs/doko-crowdsourcing.md](../../docs/doko-crowdsourcing.md).
+**Virtual sensors** exist only in the demo. Live mode is unchanged: it has no Sensors page and keeps the ΟΑΣΑ announcements page.
+
+**Rider reports** work in both modes and follow the Waze-style model in [docs/doko-crowdsourcing.md](../../docs/doko-crowdsourcing.md). There are no points, ranks or other game features.
 - **What riders report:** a broken lift or escalator, or a closed station, with one tap on **Metro lifts**.
-- **How they're shown:** next to STASY's status, never instead of it. They're labelled as unconfirmed until 2 riders agree.
+- **How they're shown:** next to STASY's status (in the demo, the sensors' status), never instead of it. They're labelled as unconfirmed until 2 riders agree.
 - **How long they last:** a report clears when 2 riders answer that it works, or when its reporter is the only one still saying it's broken and answers that it works. Otherwise it expires 3 hours after the last "still broken" (1 hour for a closed station).
 - **Limits:** each device can make one new report a minute.
 - **Storage and privacy:** the server keeps reports in memory only, so a restart clears them. Each report stores the station, the problem, the times, and a random device ID made by the app. It stores no account, location or profile, and the server never sends device IDs back out.

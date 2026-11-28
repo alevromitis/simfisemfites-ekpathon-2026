@@ -1,18 +1,27 @@
-import { h, icon, sr } from '../util.js';
-import { t } from '../i18n.js';
+import { h, icon, sr, fmtClock } from '../util.js';
+import { t, lang } from '../i18n.js';
 import { on, state, save } from '../store.js';
-import { section, loadingBox, errorBox, announce, staleNote, externalLink, liveBar, ageText } from '../ui.js';
+import { section, loadingBox, errorBox, announce, staleNote, externalLink, liveBar, ageText, nameNode } from '../ui.js';
 import { demoData, getLifts, getReports, sendReport, voteReport } from '../api.js';
 import { addLiftWatch, findLiftWatch, removeWatch, normStation, forgetOldVotes } from '../alerts.js';
 
 const ST = {
   ok: ['✓', 'stOk'], warning: ['⚠', 'stWarning'], error: ['✕', 'stError'], unknown: ['?', 'stUnknown'],
+  escalator: ['⚠', 'stEscalator'], // the demo's sensors also cover escalators, which STASY does not publish
 };
-/** STASY's status. With `source`, it says "STASY:" so it reads apart from rider reports next to it. */
+/** The official (or sensor) status. With `source`, it says "STASY:" or "Sensors:" so it reads apart from rider reports next to it. */
 const chip = (status, source = false) => {
   const [ico, key] = ST[status] || ST.unknown;
-  return h('span', { class: 'chip st-' + status }, icon(ico), ' ', source ? t('stasyLabel') + ' ' : '', t(key));
+  return h('span', { class: 'chip st-' + (ST[status] ? status : 'unknown') }, icon(ico), ' ',
+    source ? t(demoData ? 'sensorLabel' : 'stasyLabel') + ' ' : '', t(key));
 };
+/** In the demo the page is fed by virtual sensors, so some texts have a sensor version (key + '_s'). */
+const ts = (key, vars) => t(demoData ? key + '_s' : key, vars);
+const itemName = x => (lang() === 'en' && x.nameEn ? x.nameEn : x.name);
+const itemIcon = (x, ok) => (x.kind === 'escalator' ? (ok ? '↗' : '✕') : ok ? '✓' : '✕');
+const since = x => (!x.ok && x.since ? ` (${t('liftSince', { time: fmtClock(x.since) })})` : '');
+const stationNode = s => (s.nameEn ? nameNode(s.name, s.nameEn) : s.name);
+const lineName = l => (lang() === 'en' && l.nameEn ? l.nameEn : l.name);
 
 // Rider reports: what can be reported, with a decorative icon.
 const KINDS = [['lift', '🛗'], ['escalator', '↗'], ['closed', '⛔']];
@@ -21,9 +30,9 @@ const ageLabel = at => t('crowdAge', { age: ageText(Date.now() - at) });
 
 export async function render(ctx) {
   const { root } = ctx;
-  ctx.heading(t('liftsTitle'));
-  if (!demoData) root.append(h('p', { class: 'lead' }, t('liftsIntro')));
-  root.append(h('p', { class: 'crowd-how' }, icon('👥'), ' ', t('crowdHow')));
+  ctx.heading(ts('liftsTitle'));
+  root.append(h('p', { class: 'lead' }, ts('liftsIntro')));
+  root.append(h('p', { class: 'crowd-how' }, icon('👥'), ' ', ts('crowdHow')));
   const bar = liveBar({ onRefresh: () => load({ manual: true }), onPause: paused => { if (!paused) load({ manual: true }); } });
   const out = h('div', {}, loadingBox());
   root.append(bar.el, out);
@@ -105,7 +114,7 @@ export async function render(ctx) {
     return h('details', { class: 'report-panel', dataset: { key: 'panel:' + station } },
       h('summary', { dataset: { key: 'panel-summary:' + station } }, icon('📣'), ' ', t('crowdReport'),
         sr(' ' + t('watchStationFor', { station }))),
-      h('p', { class: 'muted' }, t('crowdReportHint')),
+      h('p', { class: 'muted' }, ts('crowdReportHint')),
       h('ul', { class: 'report-options' }, KINDS.map(([kind, ico]) => h('li', {},
         h('button', { type: 'button', class: 'btn', dataset: { key: `report:${station}:${kind}` }, on: { click: () => report(kind, station) } },
           icon(ico), ' ', t('crowdKind_' + kind), sr(' – ' + t('watchStationFor', { station })))))));
@@ -148,32 +157,36 @@ export async function render(ctx) {
     const lines = r.data.lines;
     const all = lines.flatMap(l => l.stations.flatMap(s => s.lifts));
     const down = all.filter(l => !l.ok).length;
+    const lifts = all.filter(x => x.kind !== 'escalator'), escalators = all.filter(x => x.kind === 'escalator');
+    const summaryText = escalators.length
+      ? t('equipSummary', { lifts: lifts.filter(x => !x.ok).length, liftsTotal: lifts.length, esc: escalators.filter(x => !x.ok).length, escTotal: escalators.length })
+      : t('liftsSummary', { down, total: all.length });
     const seenProblem = new Set();
     const problems = lines.flatMap(l => l.stations
-      .filter(s => s.status === 'warning' || s.status === 'error' || reportsFor(s.name).length).map(s => ({ s, l })))
+      .filter(s => s.status === 'warning' || s.status === 'error' || s.status === 'escalator' || reportsFor(s.name).length).map(s => ({ s, l })))
       .filter(({ s }) => !seenProblem.has(s.name) && seenProblem.add(s.name));
     const crowdCount = reports?.active.length || 0;
 
     out.replaceChildren(...[ // replaceChildren would print null as text, so drop the empty slots
       r.stale ? staleNote(r.fetchedAt) : '',
-      h('p', { class: 'summary' + (down ? ' has-problems' : '') }, icon(down ? '⚠' : '✓'), ' ', t('liftsSummary', { down, total: all.length })),
-      crowdCount ? h('p', { class: 'summary-crowd' }, icon('👥'), ' ', t('crowdSummaryLine', { n: crowdCount })) : null,
+      h('p', { class: 'summary' + (down ? ' has-problems' : '') }, icon(down ? '⚠' : '✓'), ' ', summaryText),
+      crowdCount ? h('p', { class: 'summary-crowd' }, icon('👥'), ' ', ts('crowdSummaryLine', { n: crowdCount })) : null,
       reports ? null : h('p', { class: 'notice notice-warn' }, icon('⚠'), ' ', t('crowdUnavailable')),
       section(t('liftsProblems'), { id: 'lift-problems' },
         problems.length ? h('ul', { class: 'station-list' }, problems.map(({ s, l }) => h('li', { dataset: { st: s.name } },
-          h('p', { class: 'station-name' }, h('strong', {}, s.name), ' ', h('span', { class: 'muted' }, `(${t('lineN', { id: l.id })})`)),
+          h('p', { class: 'station-name' }, h('strong', {}, stationNode(s)), ' ', h('span', { class: 'muted' }, `(${t('lineN', { id: l.id })})`)),
           chip(s.status, reportsFor(s.name).length > 0),
-          s.lifts.some(x => !x.ok) ? h('ul', { class: 'lift-list' }, s.lifts.filter(x => !x.ok).map(x => h('li', { class: 'lift-down' }, icon('✕'), ' ', x.name, ': ', t('liftDown')))) : null,
+          s.lifts.some(x => !x.ok) ? h('ul', { class: 'lift-list' }, s.lifts.filter(x => !x.ok).map(x => h('li', { class: 'lift-down' }, icon('✕'), ' ', itemName(x), ': ', t('liftDown'), since(x)))) : null,
           watchBtn(s.name, s.status),
           crowdBlock(s.name))))
           : h('p', {}, icon('🎉'), ' ', t('liftsNoProblems'))),
-      ...lines.map(l => section(t('liftsLine', { id: l.id, name: l.name }), { id: 'lift-line-' + l.id },
+      ...lines.map(l => section(t('liftsLine', { id: l.id, name: lineName(l) }), { id: 'lift-line-' + l.id },
         h('ul', { class: 'station-list' }, l.stations.map(s => h('li', { dataset: { st: s.name } },
-          h('p', { class: 'station-name' }, h('strong', {}, s.name)), chip(s.status, reportsFor(s.name).length > 0),
+          h('p', { class: 'station-name' }, h('strong', {}, stationNode(s))), chip(s.status, reportsFor(s.name).length > 0),
           s.lifts.length ? h('details', { dataset: { key: 'lifts:' + s.name } },
-            h('summary', { dataset: { key: 'lifts-summary:' + s.name } }, t('liftsDetails', { n: s.lifts.length })),
+            h('summary', { dataset: { key: 'lifts-summary:' + s.name } }, ts('liftsDetails', { n: s.lifts.length })),
             h('ul', { class: 'lift-list' }, s.lifts.map(x => h('li', { class: x.ok ? 'lift-ok' : 'lift-down' },
-              icon(x.ok ? '✓' : '✕'), ' ', x.name, ': ', x.ok ? t('liftOk') : t('liftDown'))))) : null,
+              icon(itemIcon(x, x.ok)), ' ', itemName(x), ': ', x.ok ? t('liftOk') : t('liftDown'), since(x))))) : null,
           watchBtn(s.name, s.status),
           crowdBlock(s.name)))))),
       r.data.source ? h('p', { class: 'muted' }, externalLink(r.data.source, t('liftsSource'))) : null,
@@ -182,7 +195,7 @@ export async function render(ctx) {
     for (const d of out.querySelectorAll('details[data-key]')) {
       if (open.has(d.closest('section')?.id + '|' + d.dataset.key)) d.open = true;
     }
-    lastSummary = t('liftsSummary', { down, total: all.length }) + (crowdCount ? ' ' + t('crowdSummaryLine', { n: crowdCount }) : '');
+    lastSummary = summaryText + (crowdCount ? ' ' + ts('crowdSummaryLine', { n: crowdCount }) : '');
     if (manual && !quiet) announce(lastSummary);
     if (refocus) {
       const sec = refocus.section && document.getElementById(refocus.section);

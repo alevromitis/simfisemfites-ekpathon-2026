@@ -16,8 +16,10 @@ Endpoints (all return JSON {"data": ..., "fetchedAt": ms, "stale": bool}):
     /api/lifts                            STASY metro lift status (scraped)
     /api/geocode?q=<text>&lang=el|en      address / place search (OpenStreetMap Nominatim)
     /api/reports                          rider reports (lift / escalator / closed station), live and demo
+    /api/sensors?since=<event id>         demo only: the virtual sensors (sensors.py)
     POST /api/reports        {kind, station, device}       report a problem (or confirm an existing one)
     POST /api/reports/vote   {id, vote: yes|no, device}    "still broken?" answer
+    POST /api/sensors/trigger {action}                      demo only: a presenter makes a sensor event happen
     /api/health
 """
 from __future__ import annotations
@@ -638,7 +640,7 @@ class Handler(SimpleHTTPRequestHandler):
         return urllib.parse.urlsplit(origin).netloc == self.headers.get("Host", "")
 
     def do_OPTIONS(self):  # CORS preflight for the phone app's JSON POSTs
-        if not self.path.startswith("/api/reports"):
+        if not self.path.startswith(("/api/reports", "/api/sensors/trigger")):
             self.send_error(404, "Not found")
             return
         self.send_response(204)
@@ -651,10 +653,11 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         path = urllib.parse.urlsplit(self.path).path
-        if path not in ("/api/reports", "/api/reports/vote"):
+        sensors = self.server.sensors if path == "/api/sensors/trigger" else None
+        if path not in ("/api/reports", "/api/reports/vote") and sensors is None:
             return self.send_json(404, {"error": "not_found", "message": "No such endpoint"})
         if not self._origin_allowed():
-            return self.send_json(403, {"error": "forbidden", "message": "Reports come from the Doko app only"})
+            return self.send_json(403, {"error": "forbidden", "message": "Only the Doko app can send this"})
         if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
             return self.send_json(415, {"error": "bad_request", "message": "Send JSON"})
         try:
@@ -667,7 +670,9 @@ class Handler(SimpleHTTPRequestHandler):
             body = json.loads(self.rfile.read(length).decode("utf-8"))
             if not isinstance(body, dict):
                 raise ValueError("body must be an object")
-            if path == "/api/reports":
+            if sensors is not None:
+                data = sensors.trigger(body.get("action"))
+            elif path == "/api/reports":
                 data = REPORTS.add(body.get("kind"), body.get("station"), body.get("device"))
             else:
                 data = REPORTS.vote(body.get("id"), body.get("vote"), body.get("device"))
@@ -693,20 +698,21 @@ def main():
     ap = argparse.ArgumentParser(description="Doko local server")
     ap.add_argument("--host", default="127.0.0.1", help="address to listen on (default 127.0.0.1)")
     ap.add_argument("--port", type=int, default=8787, help="port (default 8787)")
-    ap.add_argument("--demo", action="store_true", help="use synthetic Athens transit data")
+    ap.add_argument("--demo", action="store_true", help="use virtual sensors and sample Athens transit data")
     ap.add_argument("--verbose", action="store_true", help="log every request")
     args = ap.parse_args()
-    demo_payload = None
+    demo_payload = sensors = None
     if args.demo:
-        from demo_data import payload
-        demo_payload = payload
+        from demo_data import payload, NET
+        demo_payload, sensors = payload, NET
         seed_demo_reports()
     httpd = ThreadingHTTPServer((args.host, args.port), Handler)
     httpd.daemon_threads = True
     httpd.verbose = args.verbose
     httpd.demo_payload = demo_payload
+    httpd.sensors = sensors  # the virtual sensor network, demo only
     shown = "localhost" if args.host in ("127.0.0.1", "0.0.0.0", "::") else args.host
-    mode = "sample data" if args.demo else "live data"
+    mode = "demo: virtual sensors and sample data" if args.demo else "live data"
     print(f"Doko is running at http://{shown}:{httpd.server_port}/ ({mode}, Ctrl+C to stop)", flush=True)
     try:
         httpd.serve_forever()
