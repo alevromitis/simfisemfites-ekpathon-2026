@@ -22,6 +22,48 @@ The template's own instructions per slide are in [../docs/event-brief.md](../doc
 
 That's about 3:00. Rehearse with a timer, more than once.
 
+## Takeaways from workshop 1 (Βελισσαροπούλου)
+
+These come from the mandatory Friday workshop "Αναπηρία και Προσβασιμότητα: Γεφυρώνοντας λειτουργικότητα και ισότιμη συμμετοχή", given by Αριάδνη-Άννα Βελισσαροπούλου of the ΕΚΠΑ Accessibility Unit (ΜοΠρο). The slide numbers are from her deck. The PDF is not in the repo.
+
+### Framing for slides 2 and 3
+
+- **Use the social model** (her slide 4). The barrier is in the environment, not in the rider. Say "Athens transport gives key information only by sound", not "deaf riders can't hear announcements".
+- **Tell the problem as her ICF chain** (slides 6–7, "We love ICF"):
+  - The impairment is hearing loss.
+  - The activity limitation is not hearing the next stop, or why the train stopped in the tunnel.
+  - The participation restriction is missing the stop and arriving late to a lecture.
+  - Sound-only announcements are the barrier, and Doko is the facilitator.
+- **No pity and no heroics.** Her slide 4 criticises the charity and "inspiration porn" models, so don't call riders "brave" or "inspiring" and don't make them objects of pity. The repo has no such wording today. Keep it out of the deck and the voice-over too.
+
+### Lines that fit her framework
+
+- **Against "sticker culture"** (slide 24, which shows static "ΑμεΑ Friendly" badges and Google Maps accessibility checkmarks): "A station labelled accessible isn't accessible today if its lift is broken. Doko shows the lift as it is now, not a badge."
+- **The accessible chain** (slides 16–17): if one step of a trip needs hearing, the whole trip breaks. Doko covers each step:
+  - at the stop: arrivals;
+  - on the bus: the next stop, the doors and the stop request;
+  - in the metro: announcements as text and the train's position;
+  - leaving the station: lifts and escalators.
+- **Universal design** (slides 10 and 12):
+  - The information already exists, and Doko makes it perceptible in more than one way (principle 4, perceptible information).
+  - Riders choose screen flash, vibration patterns, text size and language (principle 2, flexibility in use).
+  - It helps riders who can hear too: in a noisy carriage, with headphones on, and with lifts for prams, luggage and older riders.
+
+### Her final checklist (slide 23), and where Doko stands
+
+| Her question | Doko's answer | Status |
+|---|---|---|
+| 1. Which specific barrier do you remove? By universal design or by accommodation? Think of **all** possible users. | Transit information that comes only by sound. Deaf and hard-of-hearing riders come first, lift users second, then hearing riders in noise. The sensors give universal design at the source, and the app is the assistive layer for each rider. | Ready |
+| 2. What already exists, and how was it evaluated? | [docs/doko-research.md](../docs/doko-research.md) covers this. STASY's sign-language guide is a set of FAQ videos with no live data. STASY's lift page sends no alerts. Bus countdowns already exist in the ΟΑΣΑ app, so the gap is the information given only by sound. | Competitors listed, but no evaluations cited |
+| 3. Is the chain unbroken? Can the rider act alone from start to end, following the 7 principles, "even in the instructions for use"? | The chain above covers the trip itself. | **Gap:** the app has no how-to page, only the test alert in Settings. **Gap:** the rider-report hint says "contact 112" but doesn't say how a deaf rider reaches 112 without a voice call. Check this and name the text route, or reword the hint. |
+| 4. Did you work with users at every stage? "Nothing about us without us" (representatives and organisations). | Not yet. | **Biggest gap:** we have no testimony from, and no test with, a deaf rider. [docs/doko-research.md](../docs/doko-research.md) already calls this the weakest part of the case. It is also slide 2's best material. |
+
+Her slide 22 names other traps to avoid:
+- not telling users the solution exists;
+- temporary obstacles and missing maintenance (which Doko's lift alerts address);
+- "if the disabled user doesn't like it, they'll reject it";
+- "I know better".
+
 ## Making the deck accessible
 
 - The title slide has **18 decorative images with no alt text**. Mark them "decorative" in PowerPoint.
@@ -32,7 +74,9 @@ That's about 3:00. Rehearse with a timer, more than once.
 ## Q&A prep (likely questions)
 
 - "Does this already exist?" Name the closest competitors and say why we differ.
-- "Did you test with real users?"
+- "Did you test with real users? Who from the Deaf community did you work with?" Checklist question 4 above.
+- "Is this universal design or a reasonable accommodation?" Both. The sensors make the transport system itself put its information out as text, which is universal design. The app is each rider's own assistive layer, which her +1 principle allows: universal design doesn't exclude assistive devices.
+- "Is the chain unbroken? What about emergencies?" Have the 112 answer from checklist question 3 ready.
 - "What happens when the AI is wrong?"
 - "Who pays, and why would they?"
 - "How is the deck itself accessible?"
