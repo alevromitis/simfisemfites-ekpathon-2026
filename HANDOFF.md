@@ -75,3 +75,10 @@ Watched items live in `watch` (a Set of ids). Alerts already sent live in `fired
 - Must work through visual and movement/vibration cues, not sound.
 - Must feel fun and uplifting, with a mascot.
 - Should be generalizable beyond hearing disabilities.
+
+## Update 28/11: rider reports (in `src/doko-live`)
+The current app is `src/doko-live`, not `doko.html`. It now has a crowdsourced loop: a rider reports a problem, other riders confirm it, and a confirmed problem becomes an alert.
+- **Problem types:** bus screen off or wrong, announcement by sound only, stop sign or display, lift or escalator. They're reported against a stop, a bus (number and line) or a STASY station.
+- **Server:** `reports.py` holds the rules and the JSON store. `server.py` adds `GET /api/reports` and `POST /api/reports[/<id>/vote|flag]`, which are same-origin only. Demo seeds are in `demo_data.py`. Tests: `python3 -m unittest discover tests`.
+- **UI:** `static/js/reports.js` has the list, form and alert check. It's used on the stop, route and metro-lifts pages, and `views/reports.js` is the scorecard page.
+- **Open questions:** is 3 the right number of confirmations? Should an operator get a moderation view? Should reports reach ΟΑΣΑ and STASY directly?

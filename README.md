@@ -5,13 +5,19 @@ The theme is *Innovation in Digital Accessibility Technologies for People with D
 
 ## Doko demo
 
-Doko gives Athens transit riders visual and vibration alerts for bus arrivals and when to get off. The demo uses sample data, so it runs without a live transit feed.
+Doko gives Athens transit riders visual and vibration alerts for bus arrivals and when to get off. Riders can also report what leaves deaf and disabled riders out, such as a dark bus screen, an announcement made only by sound or a broken lift. Once 3 riders confirm a report, Doko alerts the riders it affects, and a scorecard shows operators where problems repeat. The demo uses sample data, so it runs without a live transit feed.
 
 ```bash
 python3 src/doko-live/server.py --demo
 ```
 
 Open [Doko on localhost](http://localhost:8787/) after starting the server. See the [demo guide](src/doko-live/README.md) and [accessibility and transport standards](src/doko-live/STANDARDS.md).
+
+## License
+
+Doko is free software under the [GNU Affero General Public License v3.0](LICENSE) or any later version. Anyone who runs a modified Doko as a service must offer its source code to their users, so improvements by a transit operator stay open too. The app's footer links to the source for that reason. Bundled Leaflet keeps its own [BSD 2-Clause license](src/doko-live/static/vendor/leaflet/LICENSE).
+
+Copyright © 2026 team simfisemfites.
 
 ## Team
 

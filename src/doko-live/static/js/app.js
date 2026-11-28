@@ -2,16 +2,17 @@
 import { state, on, setSetting, loadState } from './store.js';
 import { setLang, t, lang } from './i18n.js';
 import { h, $, icon, sr } from './util.js';
-import { announce, errorBox, distText, etaText, focusEl } from './ui.js';
+import { announce, errorBox, distText, etaText, focusEl, externalLink } from './ui.js';
 import { initBanner, startEngine, setBaseTitle, registerWorker, removeWatch } from './alerts.js';
 import { activeTrip, stopTrip } from './trip.js';
 import { doko } from './mascot.js';
 import { demoData, detectDemo } from './api.js';
 
+const SOURCE_URL = 'https://github.com/alevromitis/simfisemfites-ekpathon-2026';
 const ROUTES = [
   [/^$/, 'home'], [/^nearby$/, 'nearby'], [/^lines$/, 'lines'], [/^line\/(\d{1,9})$/, 'line'],
   [/^route\/(\d{1,9})$/, 'route'], [/^stop\/(\d{1,9})$/, 'stop'], [/^schedule\/(\d{1,9})$/, 'schedule'],
-  [/^plan$/, 'plan'], [/^news$/, 'news'], [/^lifts$/, 'lifts'], [/^settings$/, 'settings'],
+  [/^plan$/, 'plan'], [/^news$/, 'news'], [/^lifts$/, 'lifts'], [/^reports$/, 'reports'], [/^settings$/, 'settings'],
 ];
 const NAV = [
   ['', 'navHome', ['home']],
@@ -20,6 +21,7 @@ const NAV = [
   ['plan', 'navPlan', ['plan']],
   ['news', 'navNews', ['news']],
   ['lifts', 'navLifts', ['lifts']],
+  ['reports', 'navReports', ['reports']],
   ['settings', 'navSettings', ['settings']],
 ];
 
@@ -89,9 +91,12 @@ function renderShell() {
   nav.replaceChildren(menuBtn, h('ul', { id: 'nav-list', role: 'list' }, links));
   if (current.name) updateNav(current.name);
 
-  $('#site-footer').replaceChildren(
+  $('#site-footer').replaceChildren(...[
     h('p', {}, t(demoData ? 'demoAbout' : 'about')),
-    demoData ? null : h('p', { class: 'muted' }, 'ΟΑΣΑ telematics · oasa.gr · stasy.gr · © OpenStreetMap'));
+    demoData ? null : h('p', { class: 'muted' }, 'ΟΑΣΑ telematics · oasa.gr · stasy.gr · © OpenStreetMap'),
+    // AGPL-3.0 section 13: people who use Doko over a network can get its source.
+    h('p', {}, externalLink(SOURCE_URL, t('sourceCode'))),
+  ].filter(Boolean)); // replaceChildren would print a null as the text "null"
 }
 
 function closeMenu() {

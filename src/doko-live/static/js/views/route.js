@@ -6,6 +6,7 @@ import { section, nameNode, nameText, routeParts, lineBadge, loadingBox, errorBo
 import { demoData, getStops, getShape, getRoutesForStop, getRoutes, getLines, getBuses } from '../api.js';
 import { createMap } from '../map.js';
 import { startTrip, activeTrip } from '../trip.js';
+import { fetchReports, reportList, reportForm, kindText } from '../reports.js';
 
 export async function render(ctx) {
   const { root } = ctx;
@@ -67,8 +68,26 @@ export async function render(ctx) {
   const staleBox = h('div');
   root.append(bar.el, section(t('busesOnRoute'), { id: 'buses' }, busCount, busList), staleBox);
 
+  // ---------- rider reports for this line's buses (only when the line number is known)
+  let lastBuses = [];
+  const reports = me ? reportList({ emptyText: t('reportsLineNone'), onUpdate: () => { if (lastBuses.length) refresh(false); },
+    load: () => fetchReports({ lines: lineId }, { signal: ctx.signal }) }) : null;
+  const reportFormApi = me ? reportForm({ emptyText: t('reportNoBus'), onSent: () => loadReports(),
+    targets: () => lastBuses.filter(b => !b.off).map(b => ({ value: b.veh,
+      label: t('tgVehicleTo', { veh: b.veh, line: lineId, to: parts.to }),
+      target: { type: 'vehicle', code: b.veh, line: lineId, route: routeCode } })) }) : null;
+  if (me) {
+    root.append(section(t('reportsLine', { line: lineId }), { id: 'reports-line' }, reports.el,
+      h('details', { class: 'report-details' }, h('summary', {}, icon('📣'), ' ', t('reportProblem')), reportFormApi.el)));
+  }
+  const loadReports = () => reports?.refresh();
+  const busReport = veh => {
+    const r = reports?.reports.find(x => x.target.code === veh && x.target.line === lineId);
+    return r ? ` · ${t(r.status === 'confirmed' ? 'arrConfirmed' : 'arrReported', { what: kindText(r.kind, true) })}` : '';
+  };
+
   // ---------- map (optional, visual extra)
-  let mapApi = null, lastBuses = [];
+  let mapApi = null;
   const mapHost = h('div', { id: 'route-map', hidden: !state.settings.showMap });
   const mapBtn = h('button', { type: 'button', class: 'btn btn-quiet', 'aria-expanded': String(state.settings.showMap), 'aria-controls': 'route-map' },
     icon('🗺'), ' ', t('map'));
@@ -179,13 +198,14 @@ export async function render(ctx) {
         row.idx = b.off ? undefined : b.idx;
         row.btn.hidden = b.off;
         const txt = b.off ? t('busOffRoute', { veh: b.veh })
-          : `${t('vehicle', { n: b.veh })}: ${t('busNear', { n: b.idx + 1, name: stopName(stops[b.idx]) })} · ${b.old ? t('busOld') : t('busAge', { age: ageText(b.age) })}`;
+          : `${t('vehicle', { n: b.veh })}: ${t('busNear', { n: b.idx + 1, name: stopName(stops[b.idx]) })} · ${b.old ? t('busOld') : t('busAge', { age: ageText(b.age) })}${busReport(b.veh)}`;
         if (row.text.textContent !== txt) row.text.textContent = txt;
         if (busList.children[i] !== row.li) busList.insertBefore(row.li, busList.children[i] || null);
       });
       for (const [veh, row] of busRows) if (!seen.has(veh)) { row.li.remove(); busRows.delete(veh); }
       if (focused && (!focused.isConnected || focused.hidden)) focusEl(busCount);
       else if (focused && document.activeElement !== focused) focused.focus({ preventScroll: true });
+      reportFormApi?.refresh();
       if (mapApi) {
         mapApi.setBuses(buses.filter(b => !b.off));
         mapApi.setLabel(t('routeMapLabel', { line: lineId, stops: stops.length, buses: buses.length }));
@@ -196,9 +216,10 @@ export async function render(ctx) {
       staleBox.replaceChildren(errorBox(e, () => refresh(true)));
     }
   }
-  await refresh(false);
+  await Promise.all([refresh(false), loadReports()]);
   if (ctx.signal.aborted) return;
   if (state.settings.showMap) ensureMap();
   const timer = setInterval(() => refresh(false), Math.max(10, state.settings.refresh) * 1000);
-  ctx.onCleanup(() => clearInterval(timer));
+  const reportTimer = setInterval(() => { if (!bar.isPaused()) loadReports(); }, 60e3);
+  ctx.onCleanup(() => { clearInterval(timer); clearInterval(reportTimer); });
 }

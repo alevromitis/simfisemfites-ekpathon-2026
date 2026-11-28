@@ -29,12 +29,29 @@ That's about 3:00. Rehearse with a timer, more than once.
 - The template's body text is 18.7–22.5 pt on a 20-inch-wide slide. Use **28 pt or more** for body text.
 - Headings use "Geom Bold". Embed fonts and also export a **PDF backup**.
 
+## Rider reports: two talking points
+
+The organizers' template has no separate slides for these. Put one line on the solution or business slide, and keep the rest for Q&A.
+
+**Who contributes, and why they keep at it:**
+- The riders who are left out themselves: deaf and hard-of-hearing riders, and riders who need lifts. A report takes one tap from a screen they already have open, with no account.
+- They get something back straight away. Confirming a report protects the next deaf rider on that bus, and Doko already gives them arrivals and alerts without anyone else, so it doesn't depend on a crowd to be useful.
+- Deaf associations and the ΕΚΠΑ Accessibility Unit can seed the first reports. Operators get a scorecard of where problems repeat, which is the reason to pay (the business model slide).
+
+**Spam and bad data:**
+- No free text, photos or location, so nothing offensive can be posted and there's nothing personal to leak.
+- A report counts only after 3 riders confirm it, with one vote per device. Reporting it again counts as a confirmation.
+- Unconfirmed reports expire after 2 hours. "Fixed" votes close a report, abuse flags hide it, and each device is rate-limited.
+
+**Demo line:** at stop 90101, confirm bus 101's dark screen. The 3rd confirmation fires Doko's alert, and the arriving bus is tagged.
+
 ## Q&A prep (likely questions)
 
 - "Does this already exist?" Name the closest competitors and say why we differ.
 - "Did you test with real users?"
 - "What happens when the AI is wrong?"
 - "Who pays, and why would they?"
+- "How do you stop fake or prank reports?" Three confirmations, one vote per device, expiry, fixed-votes and abuse flags (above).
 - "How is the deck itself accessible?"
 
 Speaker notes: `notes.md`

@@ -4,6 +4,7 @@ import { on } from '../store.js';
 import { section, loadingBox, errorBox, announce, staleNote, externalLink, liveBar } from '../ui.js';
 import { demoData, getLifts } from '../api.js';
 import { addLiftWatch, findLiftWatch, removeWatch } from '../alerts.js';
+import { fetchReports, reportList, reportForm } from '../reports.js';
 
 const ST = {
   ok: ['✓', 'stOk'], warning: ['⚠', 'stWarning'], error: ['✕', 'stError'], unknown: ['?', 'stUnknown'],
@@ -19,7 +20,17 @@ export async function render(ctx) {
   if (!demoData) root.append(h('p', { class: 'lead' }, t('liftsIntro')));
   const bar = liveBar({ onRefresh: () => load(true), onPause: paused => { if (!paused) load(true); } });
   const out = h('div', {}, loadingBox());
-  root.append(bar.el, out);
+
+  // ---------- rider reports for stations: they confirm STASY's list, or catch what it misses (escalators)
+  let stationNames = [];
+  const reports = reportList({ emptyText: t('reportsStationsNone'), load: async () => {
+    const d = await fetchReports({}, { signal: ctx.signal });
+    return { ...d, reports: d.reports.filter(r => r.target.type === 'station') };
+  } });
+  const form = reportForm({ emptyText: t('reportNoStation'), onSent: () => reports.refresh(),
+    targets: () => stationNames.map(n => ({ value: n, label: n, target: { type: 'station', code: n } })) });
+  root.append(bar.el, section(t('reportsStations'), { id: 'reports-stations' }, reports.el,
+    h('details', { class: 'report-details' }, h('summary', {}, icon('📣'), ' ', t('reportProblem')), form.el)), out);
 
   const bells = new Set();
   function watchBtn(station, status) {
@@ -52,6 +63,9 @@ export async function render(ctx) {
     catch (e) { if (e.kind !== 'aborted') out.replaceChildren(errorBox(e, () => load(true))); return; }
     if (ctx.signal.aborted) return;
     bar.setUpdated(r.fetchedAt, r.stale);
+    if (manual) reports.refresh();
+    stationNames = [...new Set(r.data.lines.flatMap(l => l.stations.map(s => s.name)))].sort((a, b) => a.localeCompare(b, 'el'));
+    form.refresh();
     // Re-render only when something changed, and keep keyboard focus where it was.
     const json = JSON.stringify(r.data.lines) + r.stale;
     if (json === lastJson) { if (manual) announce(lastSummary); return; }
@@ -94,8 +108,9 @@ export async function render(ctx) {
     }
   }
   let lastJson = '', lastSummary = '';
-  await load(false);
+  await Promise.all([load(false), reports.refresh()]);
   if (ctx.signal.aborted) return;
   const timer = setInterval(() => load(false), 180e3);
-  ctx.onCleanup(() => clearInterval(timer));
+  const reportTimer = setInterval(() => { if (!bar.isPaused()) reports.refresh(); }, 60e3);
+  ctx.onCleanup(() => { clearInterval(timer); clearInterval(reportTimer); });
 }

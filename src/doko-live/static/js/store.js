@@ -16,6 +16,7 @@ export const DEFAULT_SETTINGS = {
   refresh: 20,          // seconds between live updates
   srAnnounce: false,
   newsAlerts: true,
+  reportAlerts: true,   // alert when a rider report is confirmed at my stops, lines or stations
   demo: false,
 };
 
@@ -36,6 +37,12 @@ export function loadState(demoData) {
     watches: Array.isArray(raw.watches) ? raw.watches : [],
     log: Array.isArray(raw.log) ? raw.log : [],
     seenNews: Array.isArray(raw.seenNews) ? raw.seenNews : [],
+    // rider reports: a random anonymous ID (the server stores only a hash), reports I sent or voted on,
+    // reports I was already alerted about, and when I started (older confirmations never alert)
+    device: typeof raw.device === 'string' ? raw.device : '',
+    myReports: Array.isArray(raw.myReports) ? raw.myReports : [],
+    seenReports: Array.isArray(raw.seenReports) ? raw.seenReports : [],
+    reportsSince: +raw.reportsSince || Date.now(),
   });
 }
 
@@ -59,6 +66,8 @@ export function save(topic) {
     localStorage.setItem(storageKey, JSON.stringify({
       v: 2, settings: changed, favStops: state.favStops, favLines: state.favLines,
       watches: state.watches, log: state.log.slice(0, 50), seenNews: state.seenNews.slice(-300),
+      device: state.device, myReports: state.myReports.slice(-200), seenReports: state.seenReports.slice(-300),
+      reportsSince: state.reportsSince,
     }));
   } catch { /* storage full or blocked: keep working in memory */ }
   if (topic) emit(topic);
@@ -73,6 +82,7 @@ export function resetAll() {
   try { localStorage.removeItem(storageKey); } catch { /* ignore */ }
   state.settings = { ...DEFAULT_SETTINGS };
   state.favStops = []; state.favLines = []; state.watches = []; state.log = []; state.seenNews = [];
+  state.device = ''; state.myReports = []; state.seenReports = []; state.reportsSince = Date.now();
   emit('settings'); emit('favs'); emit('watches'); emit('log');
 }
 

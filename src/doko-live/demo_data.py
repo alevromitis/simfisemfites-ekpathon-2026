@@ -1,5 +1,6 @@
 """Synthetic transit data for presentations without live provider requests."""
 from datetime import datetime
+import random
 import unicodedata
 from zoneinfo import ZoneInfo
 
@@ -15,6 +16,14 @@ ROUTES = [
          RouteDescr="ΣΥΝΤΑΓΜΑ - ΕΥΑΓΓΕΛΙΣΜΟΣ", RouteDescrEng="Syntagma - Evangelismos"),
     dict(RouteCode=9012, LineCode=901, LineID="901", RouteType=2,
          RouteDescr="ΕΥΑΓΓΕΛΙΣΜΟΣ - ΣΥΝΤΑΓΜΑ", RouteDescrEng="Evangelismos - Syntagma"),
+]
+# Sample metro stations (Greek name, English name, lifts as (Greek, English, working)).
+STATIONS = [
+    ("ΣΥΝΤΑΓΜΑ", "Syntagma", [("Οδός προς επίπεδο εισιτηρίων", "Street to concourse", False),
+                              ("Επίπεδο εισιτηρίων προς αποβάθρα", "Concourse to platform", True)]),
+    ("ΕΥΑΓΓΕΛΙΣΜΟΣ", "Evangelismos", [("Οδός προς αποβάθρα", "Street to platform", True)]),
+    ("ΜΕΓΑΡΟ ΜΟΥΣΙΚΗΣ", "Megaro Moussikis", [("Οδός προς αποβάθρα", "Street to platform", True)]),
+    ("ΑΜΠΕΛΟΚΗΠΟΙ", "Ambelokipi", [("Οδός προς αποβάθρα", "Street to platform", True)]),
 ]
 LINES = [dict(line_code=901, line_id="901", line_descr=ROUTES[0]["RouteDescr"],
               line_descr_eng=ROUTES[0]["RouteDescrEng"], ml_code=901, sdc_code=1, mld_master=1)]
@@ -105,11 +114,89 @@ def payload(path, query):
         }]
     elif path == "/api/lifts":
         data = {"lines": [{"id": 3, "name": "Sample" if en else "Δείγμα", "stations": [
-            {"name": "Syntagma" if en else "ΣΥΝΤΑΓΜΑ", "status": "warning", "lifts": [
-                {"name": "Street to concourse" if en else "Οδός προς επίπεδο εισιτηρίων", "ok": False},
-                {"name": "Concourse to platform" if en else "Επίπεδο εισιτηρίων προς αποβάθρα", "ok": True},
-            ]},
+            {"name": st_en if en else st_el,
+             "status": "ok" if all(ok for _, _, ok in lifts) else "warning",
+             "lifts": [{"name": l_en if en else l_el, "ok": ok} for l_el, l_en, ok in lifts]}
+            for st_el, st_en, lifts in STATIONS
         ]}]}
     else:
         raise KeyError(path)
     return {"data": data, "fetchedAt": int(now.timestamp() * 1000), "stale": False}
+
+
+# ---------------------------------------------------------------- rider reports
+def report_stop_names(code):
+    stop = next((s for s in STOPS if str(s[0]) == code), None)
+    return (stop[1], stop[2]) if stop else None
+
+
+def report_station_names(name):
+    key = search_key(name)
+    for el, en, _ in STATIONS:
+        if key in (search_key(el), search_key(en)):
+            return (el, en)
+    return None
+
+
+def _vehicle(veh, route=9011):
+    return {"type": "vehicle", "code": str(veh), "line": "901", "route": str(route)}
+
+
+def _stop(code):
+    el, en = report_stop_names(str(code))
+    return {"type": "stop", "code": str(code), "name": el, "nameEn": en}
+
+
+def _station(el):
+    _, en = report_station_names(el)
+    return {"type": "station", "code": el, "name": el, "nameEn": en}
+
+
+def _report(rid, kind, target, created, yes, no=0, flags=0, spread=1800.0):
+    """yes includes the reporter. Votes arrive one after another, `spread` seconds apart on average."""
+    votes, at = {}, created
+    for i in range(yes + no):
+        votes[f"seed{rid}v{i}"] = {"v": 1 if i < yes else -1, "at": at}
+        at += spread
+    r = {"id": f"{rid:0>12}", "kind": kind, "target": target, "created": created, "updated": at - spread,
+         "reporter": f"seed{rid}v0", "votes": votes, "flags": [f"seed{rid}f{i}" for i in range(flags)],
+         "confirmedAt": None}
+    if yes >= 3 and yes > no:  # same rule as reports.CONFIRM_AT
+        r["confirmedAt"] = created + 2 * spread
+    return r
+
+
+def seed_reports(now):
+    """About 37 sample reports: 5 open now and a week of history for the operator scorecard.
+
+    The open ones are set up for the presentation: on stop 90101, bus 101's dark screen has
+    2 of 3 confirmations, so confirming it once fires the "confirmed" alert.
+    """
+    rng = random.Random(2026)
+    out = [
+        _report("a1", "screen", _vehicle(101), now - 25 * 60, yes=2, spread=600),
+        _report("a2", "stopsign", _stop(90101), now - 3 * 3600, yes=4, spread=2400),
+        _report("a3", "lift", _station("ΣΥΝΤΑΓΜΑ"), now - 5 * 3600, yes=5, spread=3600),
+        _report("a4", "announce", _stop(90102), now - 12 * 60, yes=1),
+        _report("a5", "announce", _vehicle(102, 9012), now - 50 * 60, yes=2, no=1, spread=900),
+    ]
+    history = [  # (kind, target, how many times in the past week)
+        ("screen", _vehicle(104), 7), ("screen", _vehicle(101), 4), ("screen", _vehicle(106, 9012), 2),
+        ("announce", _vehicle(102, 9012), 3), ("announce", _stop(90101), 3),
+        ("stopsign", _stop(90103), 4), ("stopsign", _stop(90101), 2),
+        ("lift", _station("ΣΥΝΤΑΓΜΑ"), 5), ("lift", _station("ΕΥΑΓΓΕΛΙΣΜΟΣ"), 2),
+    ]
+    n = 0
+    for kind, target, times in history:
+        for _ in range(times):
+            n += 1
+            created = now - rng.uniform(27, 166) * 3600
+            roll = rng.random()
+            if roll < 0.72:
+                out.append(_report(f"h{n}", kind, target, created, yes=rng.randint(3, 7)))
+            elif roll < 0.9:
+                out.append(_report(f"h{n}", kind, target, created, yes=rng.randint(1, 2)))
+            else:
+                out.append(_report(f"h{n}", kind, target, created, yes=1, no=2))
+    out.append(_report("h99", "announce", _stop(90104), now - 40 * 3600, yes=1, flags=3))  # a prank, hidden
+    return out

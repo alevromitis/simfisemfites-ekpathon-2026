@@ -50,7 +50,7 @@ export async function render(ctx) {
 
   // alerts
   const vib = canVibrate();
-  const patterns = [['bus', 'patBus'], ['prepare', 'patPrepare'], ['getoff', 'patGetoff'], ['lift', 'patLift'], ['news', 'patNews'], ['problem', 'patProblem']];
+  const patterns = [['bus', 'patBus'], ['prepare', 'patPrepare'], ['getoff', 'patGetoff'], ['lift', 'patLift'], ['news', 'patNews'], ['problem', 'patProblem'], ['report', 'patReport']];
   const notifStatus = h('p', { class: 'hint', role: 'status' });
   const notifBtn = h('button', { type: 'button', class: 'btn' }, icon('🔔'), ' ', t('notifyEnable'));
   const showNotif = () => {
@@ -84,6 +84,7 @@ export async function render(ctx) {
     radios('bannerSeconds', t('setBanner'), [[0, t('bannerSticky')], [10, t('bannerN', { n: 10 })], [30, t('bannerN', { n: 30 })], [60, t('bannerN', { n: 60 })]]),
     select('threshold', t('setThreshold'), [1, 2, 3, 4, 5, 7, 10, 15], n => t('minutes', { n })),
     check('newsAlerts', t('setNewsAlerts')),
+    check('reportAlerts', t('setReportAlerts')),
     h('div', { class: 'field' }, h('p', { class: 'label' }, t('setNotify')), notifStatus, notifBtn)));
 
   root.append(section(t('setLive'), { id: 'live' },

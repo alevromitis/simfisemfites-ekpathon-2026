@@ -11,7 +11,7 @@ export class ApiError extends Error {
   constructor(kind, message, status) { super(message); this.kind = kind; this.status = status; }
 }
 
-export async function api(path, params = {}, { signal, timeout = 20000 } = {}) {
+export async function api(path, params = {}, { signal, timeout = 20000, method = 'GET', body: payload, headers = {} } = {}) {
   const url = new URL(path, location.origin);
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, v);
   const ctrl = new AbortController();
@@ -19,11 +19,14 @@ export async function api(path, params = {}, { signal, timeout = 20000 } = {}) {
   const relay = () => ctrl.abort();
   signal?.addEventListener('abort', relay);
   try {
-    const res = await fetch(url, { signal: ctrl.signal, headers: { Accept: 'application/json' } });
+    const init = { method, signal: ctrl.signal, headers: { Accept: 'application/json', ...headers } };
+    if (payload !== undefined) { init.body = JSON.stringify(payload); init.headers['Content-Type'] = 'application/json'; }
+    const res = await fetch(url, init);
     let body = null;
     try { body = await res.json(); } catch { /* not JSON */ }
     if (!res.ok || !body || !('data' in body)) {
-      const kind = res.status === 502 ? 'upstream' : res.status === 400 || res.status === 404 ? 'bad' : 'server';
+      const kind = res.status === 502 || res.status === 503 ? 'upstream' : res.status === 400 || res.status === 404 ? 'bad'
+        : res.status === 429 ? 'limited' : res.status === 409 ? 'own' : res.status === 410 ? 'closed' : 'server';
       throw new ApiError(kind, body?.message || res.statusText, res.status);
     }
     return body; // {data, fetchedAt, stale}

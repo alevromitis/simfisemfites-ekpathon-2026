@@ -33,5 +33,8 @@ Pods/
 *.mov
 demo/*.mp4
 
+# Doko live-mode rider reports (runtime data, never commit)
+src/doko-live/data/
+
 # Agent coordination board (never commit)
 AGENT_CHAT.txt

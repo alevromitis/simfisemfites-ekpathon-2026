@@ -19,12 +19,14 @@ Reviewed 28 November 2026 for the browser-based ΕΚΠΑthon demo.
 | Find a stop or plan a trip | Keyboard operation and logical focus, labelled fields and input errors, named search landmarks, text-based complete route and nearby stop lists (2.1.1, 2.4.3, 3.3.1, 3.3.2, 4.1.2). |
 | Read the app at a larger size or in either language | Theme contrast, 320 px layouts, 200% text, document and component language (1.4.3, 1.4.4, 1.4.10, 1.4.11, 3.1.1, 3.1.2). |
 | Follow arrivals, buses and lift status | Pause stop, route and lift updates, use text and icons for status, and preserve or recover keyboard focus on changes (1.4.1, 2.2.2, 2.4.3, 2.4.7, 2.4.11). |
+| Report or confirm a problem | Labelled place list and problem radio buttons with descriptions, an error message when no problem is chosen, written results in a status region, vote buttons that say which report they are for, and focus that stays on the same button after a vote (1.3.1, 2.4.6, 3.3.1, 3.3.2, 4.1.2, 4.1.3). Status uses icon and words, never colour alone (1.4.1). Scorecard tables have captions and row and column headers, and scroll by keyboard on narrow screens (1.3.1, 2.1.1). |
 | Receive and recover alerts | Persistent-by-default banner, live regions, reduced-motion option, flash spacing and alert history. Vibration and system notifications supplement the written alert (2.2.1, 2.3.1, 4.1.3). |
 
 ## Verification results
 
 - Isolated Chromium and axe-core reported zero violations in 12 views in each language. Each view fit a 320 CSS pixel viewport at 100% and 200% app text size. The bundled contrast checker passed for light, dark and high-contrast themes.
 - Browser runs exercised keyboard skip and focus recovery, sample arrival and get-off alerts, address validation, direct trip planning, timetable changes, lift watches and pause. The demo made zero requests outside its own server. Live endpoint checks reached ΟΑΣΑ and STASY. Controlled browser tests also exercised stale arrivals, notification delivery and GPS accuracy checks.
+- On 28 November the rider-report views (stop, route, metro lifts and **Rider reports**) also passed axe-core with zero WCAG violations in Greek and English. They fit a 320 CSS pixel viewport at 100% and 200% text. Browser runs exercised sending, confirming, the confirmation alert, the alert for a followed stop and focus after a vote.
 - A prior desktop Orca test delivered the Greek test alert to speech output. Physical-device testing remains open.
 
 Automated checks cover part of WCAG. The demo uses WCAG 2.2 AA as a target and makes no conformance or certification claim. Complete representative rider testing on physical devices and broader assistive-technology testing before making a conformance claim. Physical vibration patterns, Android TalkBack, iOS VoiceOver and real journeys with weak GPS remain to be evaluated.

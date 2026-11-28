@@ -15,7 +15,13 @@ Endpoints (all return JSON {"data": ..., "fetchedAt": ms, "stale": bool}):
     /api/alerts?lang=el|en                ΟΑΣΑ service announcements, as plain text
     /api/lifts                            STASY metro lift status (scraped)
     /api/geocode?q=<text>&lang=el|en      address / place search (OpenStreetMap Nominatim)
+    /api/reports[?days=7|stop=|lines=|station=]   rider reports (see reports.py)
     /api/health
+
+Rider reports also accept POST (JSON body, same origin only, header X-Doko-Device):
+    /api/reports                {"kind": ..., "target": {...}}   report a problem
+    /api/reports/<id>/vote      {"vote": "yes"|"no"}            confirm, or say it is fixed
+    /api/reports/<id>/flag      {}                               flag abuse
 """
 from __future__ import annotations
 
@@ -33,7 +39,10 @@ from html.parser import HTMLParser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from reports import RULES, ReportError, ReportStore, norm_name
+
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+REPORTS_FILE = Path(__file__).resolve().parent / "data" / "reports.json"
 
 OASA_API = "https://telematics.oasa.gr/api/"
 OASA_ALERTS = {
@@ -411,6 +420,24 @@ def geocode(q: str, lang: str):
     return CACHE.fetch(f"geo:{lang}:{q.lower()}", 24 * 3600, load)
 
 
+# ---------------------------------------------------------------- rider reports: name lookups
+def stop_names(code: str):
+    rows, _, _ = oasa("getStopNameAndXY", [code])
+    if not rows:
+        return None
+    return (rows[0].get("stop_descr") or None, rows[0].get("stop_descr_matrix_eng") or None)
+
+
+def station_names(name: str):
+    data, _, _ = lifts()
+    key = norm_name(name)
+    for line in data["lines"]:
+        for st in line["stations"]:
+            if norm_name(st["name"]) == key:
+                return (st["name"], None)
+    return None
+
+
 # ---------------------------------------------------------------- HTTP
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; "
        "img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self'; "
@@ -465,6 +492,8 @@ class Handler(SimpleHTTPRequestHandler):
         if not parts.path.startswith("/api/"):
             return super().do_GET()
         q = {k: v[0] for k, v in urllib.parse.parse_qs(parts.query).items()}
+        if parts.path == "/api/reports":
+            return self.reports_get(q)
         if self.server.demo_payload:
             try:
                 return self.send_json(200, self.server.demo_payload(parts.path, q))
@@ -493,6 +522,66 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_json(500, {"error": "internal", "message": "Unexpected error"})
         self.send_json(200, {"data": data, "fetchedAt": int(fetched * 1000), "stale": stale})
 
+    # ------------------------------------------------------------ rider reports
+    def reports_get(self, q: dict):
+        try:
+            days = float(q.get("days", "0") or 0)
+        except ValueError:
+            days = -1
+        if not 0 <= days <= 30:
+            return self.send_json(400, {"error": "bad_request", "message": "days must be 0 to 30"})
+        lines = [x for x in (q.get("lines") or "").split(",") if x][:40]
+        data = self.server.reports.list(device=self.headers.get("X-Doko-Device"), days=days,
+                                        stop=q.get("stop"), lines=lines or None, station=q.get("station"))
+        self.send_json(200, {"data": {"reports": data, "rules": RULES}, "fetchedAt": int(time.time() * 1000), "stale": False})
+
+    def same_origin(self) -> bool:
+        """Writes only from Doko's own pages: blocks other sites posting with a visitor's browser."""
+        site = self.headers.get("Sec-Fetch-Site")
+        if site and site not in ("same-origin", "none"):
+            return False
+        origin = self.headers.get("Origin")
+        return not origin or urllib.parse.urlsplit(origin).netloc == self.headers.get("Host")
+
+    def do_POST(self):
+        parts = urllib.parse.urlsplit(self.path)
+        m = re.fullmatch(r"/api/reports(?:/([a-z0-9]{1,32})/(vote|flag))?", parts.path)
+        if not m:
+            return self.send_json(404, {"error": "not_found", "message": "No such endpoint"})
+        if not self.same_origin():
+            return self.send_json(403, {"error": "forbidden", "message": "Cross-site request refused"})
+        if not (self.headers.get("Content-Type") or "").startswith("application/json"):
+            return self.send_json(415, {"error": "bad_request", "message": "Send JSON"})
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = -1
+        if not 0 <= length <= 4096:
+            return self.send_json(413, {"error": "bad_request", "message": "Body too large"})
+        try:
+            body = json.loads(self.rfile.read(length) or b"{}")
+            if not isinstance(body, dict):
+                raise ValueError
+        except ValueError:
+            return self.send_json(400, {"error": "bad_request", "message": "Body is not a JSON object"})
+        store, device, addr = self.server.reports, self.headers.get("X-Doko-Device"), self.client_address[0]
+        try:
+            rid, action = m.group(1), m.group(2)
+            merged = False
+            if action == "vote":
+                data = store.vote(rid, body.get("vote"), device, addr)
+            elif action == "flag":
+                data = store.flag(rid, device, addr)
+            else:
+                data, merged = store.create(str(body.get("kind", "")), body.get("target"), device, addr)
+        except ReportError as e:
+            return self.send_json(e.status, {"error": e.code, "message": e.message})
+        except Exception as e:  # keep the server alive
+            self.log_error("internal error %s: %r", parts.path, e)
+            return self.send_json(500, {"error": "internal", "message": "Unexpected error"})
+        self.send_json(200 if merged or action else 201,
+                       {"data": data, "merged": merged, "fetchedAt": int(time.time() * 1000), "stale": False})
+
 
 def main():
     ap = argparse.ArgumentParser(description="Doko local server")
@@ -500,15 +589,23 @@ def main():
     ap.add_argument("--port", type=int, default=8787, help="port (default 8787)")
     ap.add_argument("--demo", action="store_true", help="use synthetic Athens transit data")
     ap.add_argument("--verbose", action="store_true", help="log every request")
+    ap.add_argument("--reports-file", type=Path, default=REPORTS_FILE,
+                    help="where live mode keeps rider reports (default: data/reports.json next to server.py)")
     args = ap.parse_args()
     demo_payload = None
     if args.demo:
-        from demo_data import payload
+        from demo_data import payload, report_station_names, report_stop_names, seed_reports
         demo_payload = payload
+        # Demo reports live in memory and are seeded fresh on every start, so each presentation begins the same.
+        reports = ReportStore(None, stop_lookup=report_stop_names, station_lookup=report_station_names,
+                              seed=seed_reports(time.time()))
+    else:
+        reports = ReportStore(args.reports_file, stop_lookup=stop_names, station_lookup=station_names)
     httpd = ThreadingHTTPServer((args.host, args.port), Handler)
     httpd.daemon_threads = True
     httpd.verbose = args.verbose
     httpd.demo_payload = demo_payload
+    httpd.reports = reports
     shown = "localhost" if args.host in ("127.0.0.1", "0.0.0.0", "::") else args.host
     mode = "sample data" if args.demo else "live data"
     print(f"Doko is running at http://{shown}:{httpd.server_port}/ ({mode}, Ctrl+C to stop)", flush=True)

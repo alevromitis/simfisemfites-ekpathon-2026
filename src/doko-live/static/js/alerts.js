@@ -10,6 +10,7 @@ import { getArrivals, getLifts, getNews, getLines } from './api.js';
 import { dokoSvg } from './mascot.js';
 import { announceNow, announce, etaText } from './ui.js';
 import { uid, linesInText, stripAccents } from './util.js';
+import { checkReports } from './reports.js';
 
 export const PATTERNS = {
   bus: [150, 120, 150],                          // two short
@@ -18,6 +19,7 @@ export const PATTERNS = {
   lift: [90, 70, 90, 70, 90, 70, 90, 70, 90],    // five very short
   news: [350],                                   // one medium
   problem: [1000],                               // one long
+  report: [150, 120, 150, 120, 700],             // two short, one long
   test: [150, 120, 150],
 };
 export const canVibrate = () => typeof navigator.vibrate === 'function';
@@ -262,6 +264,7 @@ async function tick() {
     await checkArrivals();
     await checkLifts();
     await checkNews();
+    await checkReports();
   } finally {
     running = false;
     emit('tray');

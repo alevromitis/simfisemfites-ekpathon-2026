@@ -6,6 +6,7 @@ import { section, nameText, routeParts, lineBadge, loadingBox, errorBox, staleNo
 import { getStopInfo, getRoutesForStop, getArrivals } from '../api.js';
 import { addArrivalWatch, findArrivalWatch, removeWatch } from '../alerts.js';
 import { createMap } from '../map.js';
+import { fetchReports, reportList, reportForm, kindText } from '../reports.js';
 
 export async function render(ctx) {
   const { root } = ctx;
@@ -86,6 +87,38 @@ export async function render(ctx) {
     staleBox, list, empty);
   root.append(arrivals, stopActions);
 
+  // ---------- rider reports: this stop, and buses of the lines that call here
+  let lastArrivals = [];
+  const reports = reportList({ emptyText: t('reportsHereNone'), onUpdate: () => markReports(),
+    load: () => fetchReports({ stop: code, lines: lineIds.join(',') }, { signal: ctx.signal }) });
+  const form = reportForm({ emptyText: '', onSent: () => loadReports(),
+    targets: () => {
+      const out = [{ value: 'stop', label: t('tgThisStop', { name }), target: { type: 'stop', code } }];
+      const seenVeh = new Set();
+      for (const a of lastArrivals) {
+        const rt = routeById.get(a.route);
+        if (!rt || seenVeh.has(a.veh)) continue;
+        seenVeh.add(a.veh);
+        out.push({ value: 'veh:' + a.veh, label: t('tgVehicleTo', { veh: a.veh, line: rt.id, to: routeParts(rt.descr, rt.descrEng).to }),
+          target: { type: 'vehicle', code: a.veh, line: rt.id, route: a.route } });
+      }
+      return out;
+    } });
+  root.append(section(t('reportsHere'), { id: 'reports-here' }, reports.el,
+    h('details', { class: 'report-details' }, h('summary', {}, icon('📣'), ' ', t('reportProblem')), form.el)));
+  const loadReports = () => reports.refresh();
+  /** Tags arriving buses that riders reported, e.g. "Confirmed: bus screen off or wrong". */
+  function markReports() {
+    for (const row of rows.values()) {
+      const r = reports.reports.find(x => x.target.type === 'vehicle' && x.target.code === row.veh && x.target.line === row.lineId);
+      const text = r ? t(r.status === 'confirmed' ? 'arrConfirmed' : 'arrReported', { what: kindText(r.kind, true) }) : '';
+      if (row.rep.dataset.text === text) continue;
+      row.rep.dataset.text = text;
+      row.rep.classList.toggle('is-confirmed', r?.status === 'confirmed');
+      row.rep.replaceChildren(...(r ? [' · ', icon(r.status === 'confirmed' ? '⚠' : '⏳'), ' ', text] : []));
+    }
+  }
+
   // ---------- lines at this stop
   root.append(section(t('linesHere'), { id: 'lines-here' },
     lineIds.length ? h('ul', { class: 'lines-here' }, lineIds.map(id => {
@@ -132,11 +165,12 @@ export async function render(ctx) {
         const to = rt ? routeParts(rt.descr, rt.descrEng).to : '';
         if (!row) {
           const eta = h('span', { class: 'arr-eta' });
-          row = { eta, li: h('li', { class: 'arrival' },
+          const rep = h('span', { class: 'arr-rep' });
+          row = { eta, rep, veh: a.veh, lineId, li: h('li', { class: 'arrival' },
             h('span', { class: 'arr-line' }, lineBadge(lineId)),
             h('span', { class: 'arr-dest' }, h('span', { 'aria-hidden': 'true' }, '→ '), h('span', { class: 'sr-only' }, t('to') + ' '), to),
             eta,
-            h('span', { class: 'arr-veh muted' }, t('vehicle', { n: a.veh })),
+            h('span', { class: 'arr-veh' }, h('span', { class: 'muted' }, t('vehicle', { n: a.veh })), rep),
             rt ? bell(lineId, to) : null) };
           rows.set(key, row);
         }
@@ -150,6 +184,9 @@ export async function render(ctx) {
         if (list.children[i] !== row.li) list.insertBefore(row.li, list.children[i] || null);
       });
       for (const [k, row] of rows) if (!seen.has(k)) { row.li.remove(); rows.delete(k); }
+      lastArrivals = r.data;
+      form.refresh();
+      markReports();
       if (focusedRow && document.activeElement !== focused) {
         const nextRow = list.children[Math.min(focusedIndex, list.children.length - 1)];
         const target = focusedRow.isConnected ? focused : nextRow?.querySelector('button');
@@ -163,7 +200,8 @@ export async function render(ctx) {
       staleBox.replaceChildren(errorBox(e, () => refresh(true)));
     }
   }
-  await refresh(false);
+  await Promise.all([refresh(false), loadReports()]);
   const timer = setInterval(() => refresh(false), Math.max(10, state.settings.refresh) * 1000);
-  ctx.onCleanup(() => clearInterval(timer));
+  const reportTimer = setInterval(() => { if (!bar.isPaused()) loadReports(); }, 60e3);
+  ctx.onCleanup(() => { clearInterval(timer); clearInterval(reportTimer); });
 }

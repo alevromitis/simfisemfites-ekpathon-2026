@@ -435,3 +435,39 @@ details ul { padding-left: 1.4rem; }
   body { background: #fff; color: #000; }
   .card { border: 1px solid #000; }
 }
+
+/* ---------------------------------------------------------------- rider reports */
+.report-list { list-style: none; margin: 0; padding: 0; }
+.report-list > li { padding: .75rem 0; border-top: 1px solid var(--line); }
+.report-list > li:first-child { border-top: 0; padding-top: 0; }
+.report.is-confirmed { border-inline-start: .35rem solid var(--bad); padding-inline-start: .75rem; }
+.report-what { margin: 0; font-size: 1.05rem; }
+.report-where { margin: .1rem 0 .35rem; font-weight: 650; }
+.report-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .75rem; margin: 0 0 .5rem; }
+.report .actions { gap: .4rem; }
+.report-status { font-weight: 700; margin: .5rem 0 0; }
+.report-status:empty { display: none; }
+.report-details { margin-top: .75rem; border-top: 1px solid var(--line); padding-top: .25rem; }
+.report-form .field { margin-top: .25rem; }
+.report-form select { width: 100%; }
+.report-kinds .radio { padding-block: .15rem; }
+.radio .hint { grid-column: 2; margin-top: -.35rem; }
+.arr-rep { font-weight: 750; color: var(--ink); }
+.arr-rep.is-confirmed { color: var(--bad); }
+.rules { padding-left: 1.3rem; margin: 0; }
+.rules > li + li { margin-top: .35rem; }
+
+/* scorecard */
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); gap: .6rem; margin: .5rem 0 1rem; }
+.tiles > div { border: 2px solid var(--line); border-radius: .7rem; padding: .55rem .8rem; }
+.tiles dt { color: var(--mute); font-weight: 650; font-size: .95rem; }
+.tiles dd { margin: 0; font-size: 1.8rem; font-weight: 850; font-variant-numeric: tabular-nums; }
+.table-scroll { overflow-x: auto; margin: .5rem 0 1.25rem; }
+.data-table { width: 100%; border-collapse: collapse; }
+.data-table caption { text-align: left; font-weight: 750; font-size: 1.1rem; padding-bottom: .4rem; }
+.data-table th, .data-table td { border-bottom: 1px solid var(--line); padding: .45rem .5rem; text-align: left; vertical-align: top;
+  overflow-wrap: normal; hyphens: auto; } /* whole words: a narrow screen scrolls the table instead of splitting them */
+.data-table thead th { border-bottom: 2px solid var(--field); }
+.data-table tbody th { font-weight: 650; }
+.data-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+@media (forced-colors: active) { .report.is-confirmed { border-inline-start-color: CanvasText; } }
