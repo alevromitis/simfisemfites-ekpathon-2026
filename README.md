@@ -33,6 +33,8 @@ The frontend reads `/api/v1` from `http://localhost:8080` by default. Set `VITE_
 
 The [earlier Python demo](src/doko-live/README.md) and [mobile prototype](mobile/README.md) have their own setup instructions.
 
+See the [frontend comparison and accessibility checks](docs/doko-frontend-comparison.md) for differences between the demos, verified behavior, and open accessibility checks.
+
 ## Team
 
 | Member | Role |
