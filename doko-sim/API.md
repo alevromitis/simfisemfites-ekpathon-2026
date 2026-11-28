@@ -1,0 +1,117 @@
+# Doko server API (v1)
+
+Base URL `http://localhost:8080`. JSON everywhere. CORS is open so a web app or PWA can call it directly.
+Run: `node server/server.js` (Node 18+, no dependencies). Env: `PORT` (8080), `INGEST_KEY` (`dev-key`), `DATA_FILE`.
+Demo provider: `node server/providers/virtual-provider.js` (env: `DOKO_URL`, `INGEST_KEY`, `SPEED` (5), `CHAOS=0` to turn off random faults).
+Delete `server/data.json` to reset metrics and state.
+
+## Read API (for the rider app)
+| Endpoint | Returns |
+|---|---|
+| `GET /api/v1` | Self-description and endpoint list |
+| `GET /api/v1/health` | `{ok, provider_registered, data_as_of, last_snapshot, events}` |
+| `GET /api/v1/network` | `{network, equipment_sensors, event_types}`. `event_types` carries the vibration patterns and text templates the app should use. |
+| `GET /api/v1/stations` | Short list: id, name, mode, lines, `step_free_ok`, `equipment_out` |
+| `GET /api/v1/stations/:id` | Station, every lift/escalator with `ok`, `step_free_ok`, active `messages`, next `arrivals`, per-equipment `metrics` |
+| `GET /api/v1/messages?station=&line=&vehicle=&topic=` | **Station display / announcement messages** that are active right now, with English and Greek text. See "Station messages" below. |
+| `GET /api/v1/stations/:id/messages` | Same, for one station |
+| `GET /api/v1/approaching?station=&line=&vehicle=&within_s=` | **Vehicles about to arrive, right now** (state, not an event). See "Approaching alerts" below. |
+| `GET /api/v1/vehicles` | Latest position of each vehicle plus `doors_jammed` |
+| `GET /api/v1/transfers` | Walking links with `step_free_now` (false if a required lift is out) |
+| `GET /api/v1/status` | Everything broken right now: `equipment_out[]`, `doors_jammed[]` |
+| `GET /api/v1/events?since=<id>&limit=&station=A,B&vehicle=X&line=M1&type=vehicle.approaching` | Recent events, oldest first. All filters are optional, comma lists allowed. |
+| `GET /api/v1/stream?station=A,B&vehicle=X&line=M1&type=vehicle.approaching` | **Server-Sent Events**, event name `doko`. Supports `Last-Event-ID` or `?since=` to catch up. |
+| `GET /api/v1/metrics` | Reliability: per equipment, per door, per station |
+
+Typical rider flows:
+- **"Tell me when I reach a station":** open `stream?vehicle=M1-01`, handle `vehicle.arrived` and `vehicle.approaching`.
+- **"Warn me about my stations":** open `stream?station=SYN,OMO`, handle `station.equipment_fault`.
+- Each event already has `severity`, `push`, `vibrate` (ms pattern) and a rendered `msg`. The app only needs to display and vibrate.
+
+### Approaching alerts (notify + vibrate)
+Two complementary ways to learn that a vehicle is about to reach a station. Use both: the stream for instant alerts, the endpoint to recover state.
+
+**1. Push event: `vehicle.approaching`** (sent once per vehicle and stop, `eta_s` = 20 s before arrival)
+```
+GET /api/v1/stream?station=SYN&type=vehicle.approaching,vehicle.arrived
+```
+```json
+{ "id": 9, "ts": 1795876098560, "type": "vehicle.approaching", "severity": "info", "push": true,
+  "vibrate": [100,80,100], "vehicle": "M1-01", "line": "M1", "station": "SYN", "eta_s": 20,
+  "destination": "OMO", "destination_name": "Omonia", "valid_until": 1795876118560,
+  "msg": "M1-01 reaches Syntagma in 20 s" }
+```
+- `destination` / `destination_name`: where the vehicle heads after this stop (the direction the rider boards).
+- `valid_until` (provider epoch ms): after this time the warning is out of date. **Apps must not notify or vibrate for an event past `valid_until`.** This matters when `Last-Event-ID` / `?since=` replays old events after a reconnect.
+- Nothing is sent for a broken vehicle or a closed station.
+
+**2. State: `GET /api/v1/approaching`**: everything that will arrive within `within_s` seconds (default 20, max 600), soonest first. Same filters as the stream (`station`, `line`, `vehicle`). Use it when the app wakes up, reconnects, or wants a longer lead time than 20 s (for example `within_s=60`).
+```json
+{ "as_of": 1795876072139, "within_s": 60, "approaching": [
+  { "vehicle": "M1-01", "line": "M1", "station": "SYN", "station_name": "Syntagma", "from": "OMO",
+    "destination": "OMO", "destination_name": "Omonia", "eta_s": 32, "valid_until": 1795876104139,
+    "severity": "info", "push": true, "vibrate": [100,80,100], "msg": "M1-01 reaches Syntagma in 32 s" } ] }
+```
+Each item already carries `vibrate`, `push` and `msg`, so the app does not need a second lookup.
+Times are provider time. With the virtual network at `SPEED=10`, `eta_s=20` is only 2 real seconds.
+
+**App side (browser / PWA):**
+```js
+const es = new EventSource(`${BASE}/api/v1/stream?station=SYN&type=vehicle.approaching,vehicle.arrived`);
+es.addEventListener('doko', async ev => {
+  const e = JSON.parse(ev.data);
+  if (e.valid_until && e.valid_until < providerNow) return;          // stale replay, stay silent
+  if (e.vibrate.length) navigator.vibrate?.(e.vibrate);               // Android; iOS has no web vibration
+  if (e.push && Notification.permission === 'granted') {
+    const reg = await navigator.serviceWorker.ready;
+    reg.showNotification(e.msg, { vibrate: e.vibrate, tag: e.vehicle + '@' + e.station, requireInteraction: false, body: e.destination_name ? 'Towards ' + e.destination_name : undefined });
+  }
+  showVisualBanner(e);                                                // always add a visual channel too
+});
+```
+`providerNow` is `data_as_of` from `GET /health`, advanced locally. The `tag` replaces the "approaching" notification with the "arrived" one for the same vehicle and stop, so the lock screen does not stack them.
+Limitation: the stream only reaches an app that is open. Background delivery needs Web Push (VAPID), see HANDOFF next steps.
+
+### Station messages (text for what stations announce)
+Stations show and announce messages about their vehicles ("Metro M1 to Omonia is approaching", "Doors are open. Mind the gap", "Service is disrupted"). Riders who cannot hear them get the same text here. Each message has English `text` and Greek `text_el`.
+
+```
+GET /api/v1/stations/SYN/messages
+GET /api/v1/messages?line=M1&topic=breakdown,door
+```
+```json
+{ "station": "SYN", "as_of": 1795876098560, "messages": [
+  { "id": 18, "key": "SYN|M1-01|arrival|", "station": "SYN", "station_name": "Syntagma", "vehicle": "M1-01", "line": "M1",
+    "topic": "arrival", "severity": "info", "platform": "Platform 1", "destination": "OMO", "destination_name": "Omonia",
+    "text": "Metro M1 to Omonia is approaching (Platform 1). Arrives in about 20 s.",
+    "text_el": "Μετρό M1 προς Ομόνοια πλησιάζει (Αποβάθρα 1). Άφιξη σε περίπου 20 δευτ.",
+    "eta_s": 20, "ts": 1795876098560, "ttl_s": 25, "valid_until": 1795876123560 } ] }
+```
+- **Topics** (sample network): `arrival` (approaching → doors open → left, next one in N min), `breakdown` (service disrupted / moving again), `door` (door jammed / works again). A provider may use any topic string.
+- **Lifecycle:** a newer message with the same `key` (station + vehicle + topic, plus door) replaces the older one, so the board shows one line per vehicle and topic. A message disappears at `valid_until` (provider epoch ms) or when it is cleared. Warnings (`severity: "warn"`) are listed first, then newest first.
+- **Live:** `GET /api/v1/stream?station=SYN&type=station.message,station.message_cleared`. `station.message` events carry the same fields. On a cleared event, remove the message with that `key` (`station`, `vehicle`, `topic`, `door`). Ignore replayed events past `valid_until`.
+- **Notifications:** messages are `push: false` and have no vibration pattern. Every important message already has its own alert event (`vehicle.approaching`, `vehicle.arrived`, `vehicle.breakdown`, `vehicle.door_fault`), so the message is the text to show in the station view or alert, not a second buzz.
+- Greek text uses no inflected station names ("προς Ομόνοια"), so it reads correctly for every station.
+
+### Event
+```json
+{ "id": 79, "ts": 1795867946854, "type": "vehicle.arrived", "severity": "ok", "push": true,
+  "vibrate": [200,100,200], "vehicle": "B1-01", "line": "B1", "station": "VOU", "msg": "B1-01 arrived at Vouli" }
+```
+Equipment events also carry `equipment` and `label`. Door events carry `door` (1-based). Approaching events carry `eta_s`, `destination`, `destination_name` and `valid_until`. Arrived events carry `destination` and `destination_name`.
+
+### Metrics record
+`{id, faults, repairs, down_ms, observed_ms, uptime_pct, mttr_ms, mtbf_ms, down_now}`. All times are in milliseconds of provider time, so they stay consistent when the virtual network runs faster than real time.
+
+## Ingest API (for providers)
+Every call needs header `x-ingest-key`. A provider is any program that does these three things. Nothing else in the server is specific to the virtual network.
+
+1. `POST /ingest/register` with `{network, sensors, ts?}`, using the same shapes as `network.json` and `sensors.json`. `sensors` must include `equipment_sensors` and `event_types`. Call it at startup and whenever the topology changes.
+2. `POST /ingest/events` with `{events:[{type, ts, station?, vehicle?, line?, equipment?, door?, eta_s?}]}`. `type` must exist in `event_types`. The server adds severity, vibration, text and metrics, so providers stay minimal. `ts` is epoch milliseconds.
+3. `POST /ingest/snapshot` with `{ts, vehicles:[{id, line, state:'at_station'|'moving'|'broken', station?, from?, to?, progress?, seconds_left?}], arrivals:{stationId:[{vehicle, line, destination, eta_s, here}]}}`. Send it every 1 to 20 s. The server stores the latest one.
+
+**Station messages (provider side).** Post them as events, with the text from the station or authority:
+`{type:'station.message', ts, station, topic, text, text_el?, vehicle?, line?, platform?, destination?, door?, severity?:'info'|'ok'|'warn', ttl_s?}`.
+`station`, `topic` and `text` are required (max 500 characters). `ttl_s` defaults to 300 (max 3600), so a provider that goes silent cannot leave a stale warning on the board. `severity` overrides the default `info`. To remove a message early post `{type:'station.message_cleared', ts, station, topic, vehicle?, door?}`. The virtual provider builds its messages from `message_templates` in `sensors.json`.
+
+Errors: `{error: "..."}` with status 400 (bad data), 401 (key), 404, 409 (no provider registered yet).

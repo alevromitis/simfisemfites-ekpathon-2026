@@ -32,7 +32,38 @@
     "station.closed":           {"severity":"warn","push":true,"vibrate":[120,60,120,60,400],"text":"{station_name} is closed: {reason}"},
     "station.reopened":         {"severity":"ok","push":true,"vibrate":[300],"text":"{station_name} is open again"},
     "vehicle.breakdown":        {"severity":"warn","push":true,"vibrate":[400,100,400],"text":"{vehicle} has broken down: {reason}"},
-    "vehicle.recovered":        {"severity":"ok","push":true,"vibrate":[300],"text":"{vehicle} is moving again"}
+    "vehicle.recovered":        {"severity":"ok","push":true,"vibrate":[300],"text":"{vehicle} is moving again"},
+    "station.message":          {"severity":"info","push":false,"vibrate":[],"text":"{station_name}: {text}"},
+    "station.message_cleared":  {"severity":"info","push":false,"vibrate":[],"text":"Message cleared at {station_name}"}
   },
-  "event_shape": {"t":"sim seconds","type":"one of event_types","severity":"info|ok|warn","push":"bool","vibrate":"ms pattern","msg":"rendered text","vehicle":"id?","line":"id?","station":"id?","equipment":"id?","door":"1-based index?","reason":"free text for closures and breakdowns?","eta_s":"seconds?"}
+  "message_vocab": {
+    "modes": {
+      "metro":    {"name_el":"Μετρό",         "safety_en":"Mind the gap.",  "safety_el":"Προσοχή στο κενό."},
+      "tram":     {"name_el":"Τραμ",          "safety_en":"Mind the step.", "safety_el":"Προσοχή στο σκαλοπάτι."},
+      "suburban": {"name_el":"Προαστιακός",   "safety_en":"Mind the gap.",  "safety_el":"Προσοχή στο κενό."},
+      "bus":      {"name_el":"Λεωφορείο",     "safety_en":"Mind the step.", "safety_el":"Προσοχή στο σκαλοπάτι."}
+    },
+    "platform_words": {"Platform":"Αποβάθρα","Stop":"Στάση","Bay":"Θέση"},
+    "reasons_el": {"engine fault":"βλάβη κινητήρα","brake fault":"βλάβη στα φρένα","power loss":"διακοπή ρεύματος","signal failure":"βλάβη στη σηματοδότηση","manual":"χειροκίνητη διακοπή","unspecified":"άγνωστη αιτία"}
+  },
+  "message_templates": {
+    "notes": "Station display/announcement messages about vehicles. Placeholders: line_en line_el dest_en dest_el station_en station_el platform platform_el vehicle eta_s next_min door reason_en reason_el safety_en safety_el. A newer message with the same topic replaces the older one for that station and vehicle (and door). ttl_s is in provider seconds; when omitted the vehicle's dwell time is used.",
+    "approaching":      {"topic":"arrival",   "severity":"info","ttl_s":25, "en":"{line_en} to {dest_en} is approaching ({platform}). Arrives in about {eta_s} s.",
+                                                                           "el":"{line_el} προς {dest_el} πλησιάζει ({platform_el}). Άφιξη σε περίπου {eta_s} δευτ."},
+    "arrived":          {"topic":"arrival",   "severity":"ok",  "en":"{line_en} to {dest_en} is at {platform}. Doors are open. {safety_en}",
+                                                                           "el":"{line_el} προς {dest_el}: οι πόρτες είναι ανοιχτές ({platform_el}). {safety_el}"},
+    "departed":         {"topic":"arrival",   "severity":"info","ttl_s":60, "en":"{line_en} to {dest_en} has left. The next one is in about {next_min} min.",
+                                                                           "el":"{line_el} προς {dest_el} αναχώρησε. Επόμενο σε περίπου {next_min} λεπτ."},
+    "departed_no_next": {"topic":"arrival",   "severity":"info","ttl_s":60, "en":"{line_en} to {dest_en} has left. No estimate for the next one yet.",
+                                                                           "el":"{line_el} προς {dest_el} αναχώρησε. Δεν υπάρχει ακόμη εκτίμηση για το επόμενο."},
+    "breakdown":        {"topic":"breakdown", "severity":"warn","ttl_s":600,"en":"{line_en} service is disrupted: {vehicle} is stopped ({reason_en}). Expect delays.",
+                                                                           "el":"{line_el}: διακοπή δρομολογίου. Το όχημα {vehicle} είναι ακινητοποιημένο ({reason_el}). Αναμένονται καθυστερήσεις."},
+    "recovered":        {"topic":"breakdown", "severity":"ok",  "ttl_s":60, "en":"{vehicle} is moving again on {line_en}. Delays may continue for a short while.",
+                                                                           "el":"{line_el}: το όχημα {vehicle} κινείται ξανά. Οι καθυστερήσεις μπορεί να συνεχιστούν για λίγο."},
+    "door_fault":       {"topic":"door",      "severity":"warn","ttl_s":300,"en":"Door {door} on {vehicle} ({line_en}) is jammed. Please use another door.",
+                                                                           "el":"Η πόρτα {door} του οχήματος {vehicle} ({line_el}) είναι κολλημένη. Χρησιμοποιήστε άλλη πόρτα."},
+    "door_restored":    {"topic":"door",      "severity":"ok",  "ttl_s":60, "en":"Door {door} on {vehicle} ({line_en}) works again.",
+                                                                           "el":"Η πόρτα {door} του οχήματος {vehicle} ({line_el}) λειτουργεί ξανά."}
+  },
+  "event_shape": {"t":"sim seconds","type":"one of event_types","severity":"info|ok|warn","push":"bool","vibrate":"ms pattern","msg":"rendered text","vehicle":"id?","line":"id?","station":"id?","equipment":"id?","door":"1-based index?","reason":"free text for closures and breakdowns?","eta_s":"seconds?","text":"station.message: English text","text_el":"station.message: Greek text","topic":"station.message: arrival|breakdown|door|...","ttl_s":"station.message: seconds it stays on the board","platform":"string?","destination":"station id?"}
 }

@@ -37,7 +37,7 @@ button:hover{border-color:var(--ink)}button[aria-pressed=true]{background:var(--
   <label><input type="checkbox" id="chaos"> Random faults</label></div>
   <div class="row">Clock <b id="clock">00:00</b></div></section>
  <section><h2 id="sh">Station</h2><p id="sh2" style="margin:0 0 6px;color:var(--muted)">Click a station on the map.</p>
-  <div id="eta"></div><div id="eq"></div></section>
+  <div id="eta"></div><div id="msgs"></div><div id="eq"></div></section>
  <section><h2>Vehicles <small style="font-weight:500;color:var(--muted)">(Break/Fix stops the vehicle; click a door to jam it)</small></h2><div id="veh"></div></section>
  <section><h2>Event feed</h2><ul id="log" aria-live="polite"></ul></section>
 </aside></main>
@@ -47,7 +47,7 @@ const $=id=>document.getElementById(id), NS='http://www.w3.org/2000/svg';
 const el=(t,a={},p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p&&p.appendChild(e);return e};
 const fmt=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(Math.floor(s%60)).padStart(2,'0');
 const ICON={metro:'M',tram:'T',suburban:'P',bus:'B'};
-let sim,sel=null,running=true,vg={},sg={},net;
+let board={},sim,sel=null,running=true,vg={},sg={},net;
 Promise.all([fetch('network.json').then(r=>r.json()),fetch('sensors.json').then(r=>r.json())]).then(([n,s])=>{net=n;sim=new DokoSim(n,s);build();sim.on(onEvent);requestAnimationFrame(loop)})
 .catch(()=>{document.body.insertAdjacentHTML('beforeend','<p style="padding:20px">Could not load the JSON. Serve this folder with <code>python3 -m http.server 8000</code> and open http://localhost:8000</p>')});
 
@@ -67,13 +67,16 @@ function build(){
     const f=el('text',{y:-16,'text-anchor':'middle','font-size':18,'font-weight':700,fill:'var(--bad)'},g);vg[v.id]={g,f}});
   renderVeh();
 }
-function pick(id){sel=id;const s=sim.st[id];$('sh').textContent=s.name+' ('+s.name_el+')';$('sh2').textContent=s.mode+' · '+s.platforms.join(', ');renderEq();}
+function pick(id){sel=id;renderMsgs();const s=sim.st[id];$('sh').textContent=s.name+' ('+s.name_el+')';$('sh2').textContent=s.mode+' · '+s.platforms.join(', ');renderEq();}
 function renderEq(){if(!sel){return}
   const list=Object.values(sim.eq).filter(e=>e.station===sel);
   const c=sim.closed[sel];
   $('eq').innerHTML=`<div class="row"><button data-st="1">${c?'Reopen':'Close'} station</button><span class="st ${c?'bad':'ok'}">${c?'✕ Closed: '+c:'✓ Open'}</span></div>`+(list.length?'<h2 style="margin-top:10px">Lifts and escalators</h2>'+list.map(e=>`<div class="row"><button data-eq="${e.id}">${e.ok?'Break':'Fix'}</button><span class="st ${e.ok?'ok':'bad'}">${e.ok?'✓ Working':'✕ Out of service'}</span> ${e.label}</div>`).join(''):'<p style="color:var(--muted)">No lifts or escalators at a bus stop.</p>');
   $('eq').querySelectorAll('button[data-eq]').forEach(b=>b.onclick=()=>{sim.setEquip(b.dataset.eq,!sim.eq[b.dataset.eq].ok)});
   $('eq').querySelector('button[data-st]').onclick=()=>sim.setStation(sel,!!c,'manual');}
+function renderMsgs(){if(!sel){return}
+  const list=Object.values(board).filter(m=>m.station===sel&&sim.t<m.t+m.ttl_s).sort((a,b)=>(a.severity==='warn'?0:1)-(b.severity==='warn'?0:1)||b.t-a.t);
+  $('msgs').innerHTML='<h2 style="margin-top:10px">Station messages</h2>'+(list.length?list.map(m=>`<div class="row" style="align-items:flex-start"><span class="st ${m.severity==='warn'?'bad':m.severity==='ok'?'ok':''}">${ICO[m.severity]}</span><span>${m.text}<br><small lang="el" style="color:var(--muted)">${m.text_el}</small></span></div>`).join(''):'<p style="color:var(--muted);margin:0">No messages right now.</p>');}
 function renderEta(){if(!sel){return}
   $('eta').innerHTML='<h2>Next arrivals</h2>'+sim.eta(sel).map(a=>`<div class="row"><span class="tag" style="background:${sim.lines[a.line].color}">${a.line}</span><b>${a.here?'Here now':fmt(a.eta)}</b> to ${a.dest} <small style="color:var(--muted)">${a.vehicle}</small></div>`).join('');}
 function renderVeh(){
@@ -82,6 +85,8 @@ function renderVeh(){
   $('veh').querySelectorAll('button.door').forEach(b=>b.onclick=()=>{const v=b.dataset.v,n=+b.dataset.n;sim.setDoor(v,n,sim.veh.find(x=>x.id===v).doorFault.has(n))});}
 const ICO={ok:'✓',info:'•',warn:'⚠'};
 function onEvent(e){
+  if(e.type==='station.message'||e.type==='station.message_cleared'){const k=[e.station,e.vehicle||'',e.topic,e.door||''].join('|');
+    if(e.type==='station.message')board[k]=e;else delete board[k];if(e.station===sel)renderMsgs();return}
   const li=document.createElement('li');li.innerHTML=`<span class="${e.severity==='warn'?'bad':e.severity==='ok'?'ok':''}">${ICO[e.severity]} ${e.msg}</span><small>${fmt(e.t)} · ${e.type} · ${e.push?'push':'no push'}${e.vibrate.length?' + vibrate ['+e.vibrate.join(',')+']':''}</small>`;
   $('log').prepend(li);while($('log').children.length>60)$('log').lastChild.remove();
   if(/door|breakdown|recovered/.test(e.type))renderVeh();if(e.type.startsWith('station.'))renderEq();
@@ -93,5 +98,5 @@ let last=performance.now(),acc=0;
 function loop(now){const dt=(now-last)/1000;last=now;if(running)sim.step(Math.min(dt,.25)*(+$('spd').value));
   sim.veh.forEach(v=>{const w=sim.where(v),[x,y]=sim.xy(v,w),o=vg[v.id];o.g.setAttribute('transform',`translate(${x.toFixed(1)} ${y.toFixed(1)})`);o.f.textContent=v.broken?'✕ broken':v.doorFault.size?'⚠':'';o.g.style.opacity=v.broken?.55:1});
   for(const id in sg){const cl=!!sim.closed[id];sg[id].w.textContent=cl?'✕':Object.values(sim.eq).some(e=>e.station===id&&!e.ok)?'⚠':'';sg[id].g.style.opacity=cl?.5:1}
-  $('clock').textContent=fmt(sim.t);acc+=dt;if(acc>.5){acc=0;renderEta()}requestAnimationFrame(loop)}
+  $('clock').textContent=fmt(sim.t);acc+=dt;if(acc>.5){acc=0;renderEta();renderMsgs()}requestAnimationFrame(loop)}
 </script></body></html>

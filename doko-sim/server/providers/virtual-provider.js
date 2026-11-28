@@ -12,7 +12,7 @@ const post = (p, b) => fetch(BASE + p, { method: 'POST', headers: { 'content-typ
 const sim = new DokoSim(JSON.parse(JSON.stringify(net)), sens);   // clone: the sim decorates its copy
 sim.chaos = CHAOS;
 const base = Date.now(), ts = () => base + Math.round(sim.t * 1000), buf = [];
-sim.on(e => { const o = { type: e.type, ts: ts() }; for (const k of ['vehicle', 'line', 'station', 'equipment', 'door', 'eta_s', 'reason']) if (e[k] !== undefined) o[k] = e[k]; buf.push(o); });
+sim.on(e => { const o = { type: e.type, ts: ts() }; for (const k of ['vehicle', 'line', 'station', 'equipment', 'door', 'eta_s', 'reason', 'text', 'text_el', 'topic', 'ttl_s', 'platform', 'destination', 'severity']) if (e[k] !== undefined) o[k] = e[k]; buf.push(o); });
 
 (async () => {
   await post('/ingest/register', { network: net, sensors: sens, ts: base });
