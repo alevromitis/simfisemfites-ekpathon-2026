@@ -50,7 +50,11 @@ export async function searchPlaces(query: string, signal: AbortSignal): Promise<
   const params = new URLSearchParams({
     q: query, format: 'jsonv2', limit: '5', viewbox: athens, bounded: '1', 'accept-language': 'en,el',
   })
-  const response = await fetch('https://nominatim.openstreetmap.org/search?' + params, { signal })
+  // Nominatim's usage policy asks web apps to identify themselves with a Referer. The hosted site sends none by
+  // default (Referrer-Policy: no-referrer), so send the site's origin only, never the page path.
+  const response = await fetch('https://nominatim.openstreetmap.org/search?' + params, {
+    signal, referrerPolicy: 'strict-origin-when-cross-origin',
+  })
   if (!response.ok) throw new Error(`Place search returned ${response.status}`)
   const results: { lat: string; lon: string; display_name: string; name?: string }[] = await response.json()
   return results.map(result => ({
