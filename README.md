@@ -7,9 +7,9 @@ The theme is *Innovation in Digital Accessibility Technologies for People with D
 
 Doko shows simulated Athens transit arrivals, station announcements, accessible walking transfers, and vehicle and station disruptions. Riders can watch a vehicle for approach and arrival alerts, or watch a station for closures and changes to lifts and escalators. Alerts appear on screen and can also vibrate on supported devices.
 
-Open **[Doko online](https://doko.taild4c763.ts.net)** in any current browser, on a phone or a computer. Nothing needs to be installed: it is a plain web page, so it uses your browser and the screen reader you already have. Screen-reader speech has so far been tested with Orca on Linux; the [open platform checks](docs/doko-frontend-comparison.md#platform-coverage) list the rest.
+Open **[Doko online](https://doko.taild4c763.ts.net)** in any current browser, on a phone or a computer. Nothing needs to be installed: it is a web page, so it uses your browser and the screen reader you already have. You can also add it to your home screen to use it as an app. Screen-reader speech has so far been tested with Orca on Linux; the [open platform checks](docs/doko-frontend-comparison.md#platform-coverage) list the rest.
 
-The site runs this repository's rider app and backend on the simulated network, so every station, train and disruption is made up. Choose **Syntagma**, select **M1-01** or **M1-02**, and start arrival alerts. Keep the page open to receive them.
+The site runs this repository's rider app and backend on the simulated network, so every station, train and disruption is made up. Choose **Syntagma**, select **M1-01** or **M1-02**, and start arrival alerts. With the page open, alerts appear on screen. To get them as notifications while Doko is closed, turn on **Notifications when Doko is in the background** in Settings (on iPhone, add Doko to the Home Screen first). Without a connection, for example in the metro, Doko estimates the arrival on the phone and tells you what you missed when the connection returns. See [offline alerts](docs/doko-offline-alerts.md).
 
 The site is hosted on a Raspberry Pi for the event. If it doesn't respond, run Doko yourself with the quick setup below.
 
