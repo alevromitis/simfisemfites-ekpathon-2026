@@ -57,8 +57,8 @@ See the [frontend comparison and accessibility checks](docs/doko-frontend-compar
 |---|---|
 | Ορέστης Αλεύριτης | App developer, Backend developer |
 | Βαγγέλης Συρσίρης | Team contact, App developer, Backend developer |
-| Θεοφάνης Μοτσενίγος | UI/UX Research |
-| Σωτήρης Μπογιατζής | UI/UX Research |
+| Θεοφάνης Μοτσενίγος | Accessibility Research |
+| Σωτήρης Μπογιατζής | Advisor |
 | Αικατερίνη Κολοκάθη | UI/UX Design |
 
 ## Key deadlines
