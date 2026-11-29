@@ -1,4 +1,4 @@
-# simfisemfites · ΕΚΠΑthon 2026
+<img width="372" height="193" alt="image" src="https://github.com/user-attachments/assets/805244fb-245d-4e09-b574-bd30c04c1df0" /># simfisemfites · ΕΚΠΑthon 2026
 
 Team **simfisemfites**'s entry for ΕΚΠΑthon 2026 (27–29 Nov 2026, Τμήμα Πληροφορικής & Τηλεπικοινωνιών ΕΚΠΑ).
 The theme is *Innovation in Digital Accessibility Technologies for People with Disabilities (ΑμεΑ)*.
@@ -55,10 +55,11 @@ See the [frontend comparison and accessibility checks](docs/doko-frontend-compar
 
 | Member | Role |
 |---|---|
-| Ορέστης Αλεύριτης | |
-| Βαγγέλης Συρσίρης | Team contact |
-| Θεοφάνης Μοτσενίγος | |
-| Σωτήρης Μπογιατζής |
+| Ορέστης Αλεύριτης | App developer, Backend developer |
+| Βαγγέλης Συρσίρης | Team contact, App developer, Backend developer |
+| Θεοφάνης Μοτσενίγος | UI/UX Research |
+| Σωτήρης Μπογιατζής | UI/UX Research |
+| Αικατερίνη Κολοκάθη | UI/UX Design |
 
 ## Key deadlines
 
