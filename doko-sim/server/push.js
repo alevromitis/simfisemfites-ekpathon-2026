@@ -14,8 +14,13 @@ const crypto = require('crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
-/* Only well-known push services, so the server can't be used to post to arbitrary URLs. */
+/* Only well-known push services, so the server can't be used to post to arbitrary URLs. Chrome, including
+   Chrome on Android, now also gives endpoints such as https://jmt17.google.com/fcm/send/..., so a single
+   google.com subdomain is accepted for FCM send paths. */
 const PUSH_HOSTS = /(^|\.)(fcm\.googleapis\.com|android\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com|push\.apple\.com)$/;
+const GOOGLE_FCM = /^[a-z0-9-]+\.google\.com$/;
+const supportedEndpoint = url => url.protocol === 'https:' && url.port === '' && !url.username && !url.password
+  && (PUSH_HOSTS.test(url.hostname) || (GOOGLE_FCM.test(url.hostname) && url.pathname.startsWith('/fcm/send/')));
 const MAX_SUBSCRIPTIONS = 1000, MAX_WATCHES = 10, MAX_PER_MINUTE = 30;
 const WATCH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const dataFile = process.env.PUSH_DATA_FILE || `${process.env.DATA_FILE || path.join(__dirname, 'data.json')}.push.json`;
@@ -238,7 +243,7 @@ function attach({ route, API, need, fail, S }) {
     const sub = body.subscription || {}, endpoint = String(sub.endpoint || '');
     let url;
     try { url = new URL(endpoint); } catch (_) { fail(400, 'subscription.endpoint must be a URL'); }
-    if (url.protocol !== 'https:' || !PUSH_HOSTS.test(url.hostname)) fail(400, 'unsupported push service ' + url.hostname);
+    if (!supportedEndpoint(url)) fail(400, 'unsupported push service ' + url.hostname);
     const p256dh = unb64u((sub.keys || {}).p256dh), auth = unb64u((sub.keys || {}).auth);
     if (p256dh.length !== 65 || p256dh[0] !== 4 || auth.length !== 16) fail(400, 'subscription.keys are invalid');
     if (!Array.isArray(body.watches)) fail(400, 'watches must be a list');
@@ -267,7 +272,7 @@ function attach({ route, API, need, fail, S }) {
   });
 }
 
-module.exports = { attach, dispatch, resetClock, encrypt, authorization, publicKey: keys.publicKey };
+module.exports = { attach, dispatch, resetClock, encrypt, authorization, supportedEndpoint, publicKey: keys.publicKey };
 
 if (require.main === module) {
   const k = makeKeys();
