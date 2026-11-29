@@ -41,13 +41,13 @@ Install Node.js 22.12 or newer and npm. Run `npm ci` once from the repository ro
    npm run dev
    ```
 
-Open [Doko](http://localhost:5173/). Choose **Syntagma**, select **M2-01** or **M2-02**, and start arrival alerts. Keep Doko open to receive them. Press **Ctrl+C** in each terminal to stop the demo.
+Open [Doko](http://localhost:5173/). Choose the **Syntagma** metro station (listed with Metro Line 2), not the bus and tram stops of the same name. Select **M2-01** or **M2-02** and start arrival alerts. Keep Doko open to receive them. Press **Ctrl+C** in each terminal to stop the demo.
 
 The frontend reads `/api/v1` from `http://localhost:8080` by default. Set `VITE_DOKO_URL` to the backend origin before starting Vite or running `npm run build` if you use a different address. See the [backend API guide](doko-sim/API.md) and the [simulator handoff](doko-sim/HANDOFF.md).
 
 The [earlier Python demo](src/doko-live/README.md) and [mobile prototype](mobile/README.md) have their own setup instructions.
 
-Run `npm test` for the route, simulator restart, push persistence and offline update regressions. GitHub Actions runs these checks and the production build on pushes and pull requests.
+Run `npm test` to check trip planning and route failover, the downtown simulator network, push alerts across backend restarts, and the offline app. GitHub Actions runs these checks and the production build on pushes and pull requests.
 
 See the [frontend comparison and accessibility checks](docs/doko-frontend-comparison.md) for differences between the demos, verified behavior, and open accessibility checks.
 
