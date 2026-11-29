@@ -172,6 +172,8 @@ type StreamEvent = RiderEvent & AlertFacts & {
 // `events` is the server's latest event number, so a watch started offline knows where to catch up from.
 type Snapshot = { timestamp: number; changedAt: number; clock: number; connected: boolean; events: number }
 type Notice = { id: number; text: string; lang: Language; time: number }
+// A spoken alert can carry a label in the interface language, e.g. to set live alerts apart from the disruption demo.
+type SpokenNotice = Notice & { label?: string; labelLang?: Language }
 type Preferences = {
   language: Language
   dark: boolean
@@ -622,8 +624,11 @@ export default function App() {
   const [streamReady, setStreamReady] = useState(false)
   const [history, setHistory] = useState(loadHistory)
   const [notice, setNotice] = useState<Notice | null>(null)
-  const [spokenNotices, setSpokenNotices] = useState<Notice[]>([])
-  const speechQueue = useRef<Notice[]>([])
+  const [spokenNotices, setSpokenNotices] = useState<SpokenNotice[]>([])
+  const speechQueue = useRef<SpokenNotice[]>([])
+  // Read by notify(), which runs outside rendering: live alerts spoken in the demo view get a label.
+  const currentView = useRef(view)
+  currentView.current = view
   const speechTimer = useRef<number | undefined>(undefined)
   const [showPreview, setShowPreview] = useState(false)
   const [watchFeedback, setWatchFeedback] = useState('')
@@ -819,7 +824,10 @@ export default function App() {
     setNotice(entry)
     setShowPreview(true)
     // Announce the whole batch when several live events arrive before the preview has rendered.
-    speechQueue.current.push(entry)
+    // In the demo view, say that this alert comes from the live rider app, as the visible strip does.
+    speechQueue.current.push(currentView.current === 'demo'
+      ? { ...entry, label: L('Rider app alert', 'Ειδοποίηση εφαρμογής επιβάτη'), labelLang: language() }
+      : entry)
     speechTimer.current ??= window.setTimeout(() => {
       setSpokenNotices(speechQueue.current)
       speechQueue.current = []
@@ -1216,14 +1224,19 @@ export default function App() {
     setStreamReady(false)
   }
 
-  function selectStation(id: string) {
+  // `announce`: the name of a station picked from the search results, whose list and match count disappear with
+  // no other feedback.
+  function selectStation(id: string, announce = '') {
     setStationQuery('')
+    const picked = announce ? L(`Showing the board for ${announce}.`, `Πίνακας σταθμού: ${announce}.`) : ''
+    if (id === stationId && picked) setWatchFeedback(picked)
     if (id !== stationId) {
       const stopped = monitoring || watchStation
       const resumed = pausedBoard !== null
       setWatchFeedback([
         stopped ? L(`Alert watches for ${stationName(stationId)} stopped.`, `${stationName(stationId)}: η παρακολούθηση σταμάτησε.`) : '',
         resumed ? L('Board updates resumed.', 'Η ενημέρωση του πίνακα συνεχίζεται.') : '',
+        picked,
       ].filter(Boolean).join(' '))
       stopMonitoring()
       setVehicleId('')
@@ -1275,7 +1288,10 @@ export default function App() {
         </header>
 
         <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
-          {spokenNotices.map(entry => <span key={entry.id} lang={entry.lang}>{entry.text}{' '}</span>)}
+          {spokenNotices.map(entry => <span key={entry.id}>
+            {entry.label && <span lang={entry.labelLang}>{entry.label}: </span>}
+            <span lang={entry.lang}>{entry.text}</span>{' '}
+          </span>)}
         </div>
         {(view === 'home' || view === 'status') && <>
           {(station || view === 'status') && (
@@ -1295,7 +1311,7 @@ export default function App() {
               <input id="station-search" type="search" autoComplete="off" ref={stationSearch} value={stationQuery}
                 onChange={event => setStationQuery(event.target.value)}
                 onKeyDown={event => {
-                  if (event.key === 'Enter' && stationMatches.length === 1) selectStation(stationMatches[0].id)
+                  if (event.key === 'Enter' && stationMatches.length === 1) selectStation(stationMatches[0].id, localName(stationMatches[0]))
                 }} />
             </div>
             {query ? <>
@@ -1305,7 +1321,7 @@ export default function App() {
               {stationMatches.length > 0 && <ul className="station-results" role="list">
                 {stationMatches.map(item => <li key={item.id}>
                   <button className="station-link" type="button" onClick={() => {
-                    selectStation(item.id)
+                    selectStation(item.id, localName(item))
                     stationSearch.current?.focus({ preventScroll: true })
                   }}>{localName(item)}{item.lines.length > 0 && ` · ${item.lines.map(id => planner.lineName(id)).join(', ')}`}</button>
                 </li>)}
