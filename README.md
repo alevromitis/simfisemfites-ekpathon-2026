@@ -1,4 +1,4 @@
-<img width="372" height="193" alt="image" src="https://github.com/user-attachments/assets/805244fb-245d-4e09-b574-bd30c04c1df0" /># simfisemfites · ΕΚΠΑthon 2026
+# simfisemfites · ΕΚΠΑthon 2026
 
 Team **simfisemfites**'s entry for ΕΚΠΑthon 2026 (27–29 Nov 2026, Τμήμα Πληροφορικής & Τηλεπικοινωνιών ΕΚΠΑ).
 The theme is *Innovation in Digital Accessibility Technologies for People with Disabilities (ΑμεΑ)*.
