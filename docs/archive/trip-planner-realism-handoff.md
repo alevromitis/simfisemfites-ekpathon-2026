@@ -2,7 +2,7 @@
 
 The original handoff below records a prototype built and tested on top of `3ed7517`.
 The implementation now lives in `athens-network.ts`, `planner.ts`, and `TripPlanner.tsx` at the repository root.
-See [application QA](doko-application-qa.md) for verification of the implemented planner.
+See [application QA](../doko-application-qa.md) for verification of the implemented planner.
 
 ## Goal
 
@@ -139,12 +139,12 @@ its subpages:
 
 ## Where the work is
 
-The work files are in [`docs/trip-planner-realism/`](trip-planner-realism/):
+The work files are in [`docs/archive/trip-planner-realism/`](trip-planner-realism/):
 
 | File | What it is |
 |---|---|
 | `athens-network.ts` | The new file. It goes in the repo root, next to `planner.ts`. |
-| `planner.patch`, `i18n.patch` | Diffs against `3ed7517`. From the repo root, run `git apply docs/trip-planner-realism/planner.patch docs/trip-planner-realism/i18n.patch` (checked: both apply cleanly). |
+| `planner.patch`, `i18n.patch` | Diffs against `3ed7517`. From the repo root, run `git apply docs/archive/trip-planner-realism/planner.patch docs/archive/trip-planner-realism/i18n.patch` (checked: both apply cleanly). |
 | `plan-test.ts` | Headless trip checks. With the other files applied, copy it to the repo root, run `npx esbuild plan-test.ts --bundle --platform=node --outfile=/tmp/plan-test.cjs && node /tmp/plan-test.cjs`, then delete the copy. |
 | `gen.py`, `stops.json` | `python3 -I gen.py stops.json` regenerates the network data as `athens.json` from the OSM stop lists. The data arrays in `athens-network.ts` (`stations`, `lines`, `transfers`) are that JSON, one object per line. |
 

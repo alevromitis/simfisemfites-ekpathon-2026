@@ -39,3 +39,7 @@ demo/*.mp4
 
 # Agent coordination board (never commit)
 AGENT_CHAT.txt
+
+# Claude Code local worktrees and settings
+.claude/worktrees/
+.claude/settings.local.json

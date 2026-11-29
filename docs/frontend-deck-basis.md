@@ -7,7 +7,7 @@ On Sat 28/11 the Doko rider frontend (`src/doko-live/static/`) was refactored to
 Slide numbers are the deck's own. The deck itself is not in the repo.
 
 **Scope:**
-- **Rider-facing pages:** the main app (`index.html`), the offline metro finder (`metro.html`, which is the phone app's front door) and the old `doko-lite.html`.
+- **Rider-facing pages:** the main app (`index.html`), the offline metro finder (`metro.html`, which is the phone app's front door) and the old `doko-lite.html` (removed on 2026-11-29 because nothing linked to it).
 - **Not touched:**
   - `doko-sim/index.html`, the presenter's simulator, which is not a rider page;
   - `docs/archive/doko.html`, the superseded prototype;
@@ -74,4 +74,3 @@ Every hyperlink in the PDF was extracted, and every QR code was decoded (zbar). 
 - **Users (slide 23, question 4):** test with deaf and hard-of-hearing riders, lift users and screen-reader users, and change the app with them.
 - **Greek Sign Language:** UDL 2.3 and the UNESCO manual both point to the national sign language. Doko has no ΕΝΓ content.
 - **The metro route planner:** it could check the lifts at the change and destination stations, so it could warn when a step-free chain breaks. It works offline, so it would need lift data when online.
-- **`doko-lite.html`:** it is not linked from anywhere and only had its ♿ tab fixed. Remove it, or fold it into the main app.
