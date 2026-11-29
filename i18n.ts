@@ -105,7 +105,8 @@ export function alertText(event: AlertFacts, names: Names) {
       return label && station ? `${station}: ${equipmentLabel(label)} λειτουργεί ξανά` : event.msg
     case 'station.closed': return station ? `${station}: ο σταθμός έκλεισε${why}` : event.msg
     case 'station.reopened': return station ? `${station}: ο σταθμός άνοιξε ξανά` : event.msg
-    case 'vehicle.breakdown': return event.vehicle ? `${event.vehicle}: βλάβη${why}` : event.msg
+    case 'vehicle.breakdown': return !event.vehicle ? event.msg : event.reason
+      ? `${event.vehicle}: ακινητοποιήθηκε (${reasonText(event.reason)})` : `${event.vehicle}: ακινητοποιήθηκε λόγω βλάβης`
     case 'vehicle.recovered': return event.vehicle ? `${event.vehicle}: κινείται ξανά` : event.msg
     default: return event.msg
   }

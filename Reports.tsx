@@ -76,7 +76,14 @@ export function RiderReports({ api, station, stationLabel, equipment, onReports 
   const [choice, setChoice] = useState('')
   // Kept as a function so the message follows a language switch.
   const [message, setMessage] = useState<(() => string) | null>(null)
-  const say = (text: () => string) => setMessage(() => text)
+  // Clear first, then set: a repeated answer (the same text twice) is still read out by screen readers.
+  const sayTimer = useRef<number | undefined>(undefined)
+  const say = (text: () => string) => {
+    setMessage(null)
+    window.clearTimeout(sayTimer.current)
+    sayTimer.current = window.setTimeout(() => setMessage(() => text), 100)
+  }
+  useEffect(() => () => window.clearTimeout(sayTimer.current), [])
   const [busy, setBusy] = useState(false)
   const [refresh, setRefresh] = useState(0)
   const list = useRef<HTMLUListElement>(null)

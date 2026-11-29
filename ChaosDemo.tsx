@@ -91,6 +91,8 @@ export function ChaosDemo() {
   const [station, setStation] = useState('SYN')
   const [offset, setOffset] = useState(0)
   const [playing, setPlaying] = useState(false)
+  // Blank the step status briefly after a scenario change or reset, so its text is read out even when unchanged.
+  const [quiet, setQuiet] = useState(false)
   const [reduceMotion, setReduceMotion] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
 
   useEffect(() => {
@@ -111,6 +113,11 @@ export function ChaosDemo() {
     }, 100)
     return () => window.clearTimeout(timeout)
   }, [offset, playing])
+
+  function reannounce() {
+    setQuiet(true)
+    window.setTimeout(() => setQuiet(false), 100)
+  }
 
   function goToStep(index: number) {
     setPlaying(false)
@@ -179,6 +186,7 @@ export function ChaosDemo() {
             setScenario(event.currentTarget.value as Scenario)
             setStation('SYN')
             goToStep(0)
+            reannounce()
           }}>
             {(Object.keys(scenarios) as Scenario[]).map(id => <option key={id} value={id}>{L(...scenarios[id])}</option>)}
           </select>
@@ -193,12 +201,12 @@ export function ChaosDemo() {
             onClick={() => { if (step > 0) goToStep(step - 1) }}>{L('Previous step', 'Προηγούμενο βήμα')}</button>
           <button className="button" type="button" aria-disabled={step === timeline.length - 1}
             onClick={() => { if (step < timeline.length - 1) goToStep(step + 1) }}>{L('Next step', 'Επόμενο βήμα')}</button>
-          <button className="button secondary" type="button" onClick={() => { setStation('SYN'); goToStep(0) }}>
+          <button className="button secondary" type="button" onClick={() => { setStation('SYN'); goToStep(0); reannounce() }}>
             {L('Reset scenario', 'Επαναφορά σεναρίου')}
           </button>
         </div>
         <p role="status" aria-atomic="true" className="chaos-step-status">
-          {`${stepLabel} · ${phaseName}. ${statusSummary}`}
+          {quiet ? '' : `${stepLabel} · ${phaseName}. ${statusSummary}`}
         </p>
       </section>
 

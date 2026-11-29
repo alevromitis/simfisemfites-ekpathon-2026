@@ -316,9 +316,9 @@ h3 {
   text-align: left;
 }
 
-.alert-preview b, .alert-preview span { display: block; font-size: .75rem; }
+.alert-preview b, .alert-preview span { display: block; font-size: .875rem; }
 .alert-preview span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dismiss-alert { padding: 0 10px; border-left: 2px solid currentColor; font-size: .75rem; }
+.dismiss-alert { padding: 0 10px; border-left: 2px solid currentColor; font-size: .875rem; font-weight: 700; }
 
 .bottom-nav {
   display: grid;
