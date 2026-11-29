@@ -66,10 +66,21 @@ Her slide 22 names other traps to avoid:
 
 ## Making the deck accessible
 
-- The title slide has **18 decorative images with no alt text**. Mark them "decorative" in PowerPoint.
-- Add alt text to every image we add, and check the reading order.
-- The template's body text is 18.7–22.5 pt on a 20-inch-wide slide. Use **28 pt or more** for body text.
-- Headings use "Geom Bold". Embed fonts and also export a **PDF backup**.
+Status of [doko-pitch.pptx](../doko-pitch.pptx) after the 29 November accessibility review ([full review](../docs/accessibility-review.md)):
+
+- Every slide has a unique title in the title placeholder, and text is real text, not pictures of text. Runs are marked Greek (`el-GR`).
+- The mascot and the QR code have alt text. The QR alt text names the address it opens. The repeated logo, arrows and phone frame are marked decorative.
+- The competition table marks its first row and first column as headers, and its corner cell is named «Υπηρεσία», so screen readers announce each answer with its service and feature. Answers use ✓ Ναι, ✕ Όχι and ● Μερικώς, not colour.
+- The deck is black on white. Footnotes are 26 pt on the 20-inch-wide slide, which is about 17 pt on a standard 13.33-inch slide. Main text is 28–32 pt.
+- Before presenting, run PowerPoint's Check Accessibility and open the PDF backup. Headings use "Geom Bold", so embed fonts.
+
+## Accessible delivery on the day
+
+- **Σωτήρης in the Q&A.** He is deaf, so turn on live captions he can read during the pitch and the two minutes of questions. PowerPoint's Subtitles (Slide Show > Subtitle Settings, if it offers Greek as the spoken language; test it before 13:30), Live Transcribe on an Android phone, or Evenly's live captions if the sponsor offers them. Ask the organizers before 13:30 whether a Greek Sign Language interpreter is available, and if not, have a teammate type each question on a phone for him. He chooses whether he answers aloud, in writing or through a teammate.
+- **Blind judges (Βίτσος, Σηφάκης).** Say what each slide shows; the speaker notes mark these points with ΑΦΗΓΗΣΗ. Say the demo address aloud, since the QR code does not help them, and give it to the jury in writing. Never say "as you can see".
+- **Every speaker says their name** when they start, so listeners who cannot see know who is talking.
+- **The demo video** is silent. Narrate it live; its Greek description track and transcript are in [demo/](../demo/README.md).
+- **Wheelchair access.** Check that the presenter position and any demo phone can be reached and used seated, in case Κυμπουρόπουλος or a teammate wants to try the app.
 
 ## Q&A prep (likely questions)
 
@@ -81,4 +92,4 @@ Her slide 22 names other traps to avoid:
 - "Who pays, and why would they?"
 - "How is the deck itself accessible?"
 
-Speaker notes: `notes.md`
+Speaker notes are in the deck itself, under each slide.

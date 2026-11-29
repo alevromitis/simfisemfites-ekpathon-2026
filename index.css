@@ -434,6 +434,7 @@ h3 {
 .map-pan { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .map-pan button { min-width: 44px; min-height: 44px; border: 2px solid var(--ink); font-size: 1.25rem; }
 .map-note { margin: 6px 0 0; color: var(--muted); font-size: .875rem; }
+.map-help { margin: 0 0 6px; }
 .map .leaflet-control-attribution { font-size: .75rem; }
 .map .leaflet-control-attribution a, .map .leaflet-control-zoom a { color: #000; }
 .map-pin-wrap { background: none; border: 0; }

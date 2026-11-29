@@ -1,7 +1,7 @@
 // An OpenStreetMap map, as a visual extra. Everything on it is also in the lists next to it, which is what
 // screen readers use: the map is one labelled region that keyboard users can pan (arrow keys) and zoom (+ and −),
 // and its drawn layers are hidden from assistive technology.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { L as t, language } from './i18n'
@@ -31,6 +31,7 @@ const directions = [
 
 export default function MapView({ label, stations, lines = [], paths = [], places = [], onStation }: Props) {
   const box = useRef<HTMLDivElement>(null)
+  const helpId = useId()
   const map = useRef<L.Map | null>(null)
   const layers = useRef<L.LayerGroup | null>(null)
   const station = useRef(onStation)
@@ -126,7 +127,10 @@ export default function MapView({ label, stations, lines = [], paths = [], place
 
   return (
     <div className="map-wrap">
-      <div aria-label={label} className="map" ref={box} role="region" />
+      {/* Before the map, so keyboard and screen-reader users get the instructions before the controls. */}
+      <p className="map-note map-help" id={helpId}>{t('Use the direction buttons or arrow keys to move the map, and + and − to zoom. The lists show the same information.',
+        'Χρησιμοποίησε τα κουμπιά κατεύθυνσης ή τα βελάκια για να μετακινήσεις τον χάρτη, και + και − για ζουμ. Οι λίστες δείχνουν τις ίδιες πληροφορίες.')}</p>
+      <div aria-describedby={helpId} aria-label={label} className="map" ref={box} role="region" />
       <div aria-label={t('Move the map', 'Μετακίνηση χάρτη')} className="map-pan" role="group">
         {directions.map(({ arrow, en, el, offset: [x, y] }) => (
           <button aria-label={t(en, el)} key={arrow} onClick={() => map.current?.panBy([x, y], { animate: false })} type="button">
@@ -134,8 +138,6 @@ export default function MapView({ label, stations, lines = [], paths = [], place
           </button>
         ))}
       </div>
-      <p className="map-note">{t('Use the direction buttons or arrow keys to move the map, and + and − to zoom. The lists show the same information.',
-        'Χρησιμοποίησε τα κουμπιά κατεύθυνσης ή τα βελάκια για να μετακινήσεις τον χάρτη, και + και − για ζουμ. Οι λίστες δείχνουν τις ίδιες πληροφορίες.')}</p>
       {tilesUnavailable && <p className="map-note">{t('Some map tiles are unavailable. The text still gives you station and trip information.',
         'Τμήματα του χάρτη δεν είναι διαθέσιμα. Οι πληροφορίες σταθμών και διαδρομών εμφανίζονται στο κείμενο.')}</p>}
     </div>

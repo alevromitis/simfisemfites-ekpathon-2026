@@ -10,7 +10,7 @@ import { mapLines, mapStations, NearbyStations, TransitMap, TripPlannerView } fr
 import { athensTopology } from './athens-network'
 import { HelpView } from './Help'
 import {
-  alertText, type AlertFacts, count, equipmentLabel, L, language, locale, reasonText,
+  alertText, type AlertFacts, count, duration, equipmentLabel, L, language, locale, reasonText,
  setLanguage, stationName as localName, type Language,
 } from './i18n'
 import { RiderReports, type RiderReport } from './Reports'
@@ -1373,7 +1373,8 @@ export default function App() {
                 <ul className="data-list" role="list">{estimatedArrivals.map(arrival => (
                   <li key={arrival.vehicle}>
                     <b>{arrival.line} · {arrival.vehicle}</b>
-                    {arrival.destination && <span>{L('Towards', 'Προς')} {stationName(arrival.destination)}</span>}
+                    {arrival.destination && <span>{[station.id, station.name].includes(arrival.destination) ? L('Terminates here', 'Τερματίζει εδώ')
+                      : <>{L('Towards', 'Προς')} {stationName(arrival.destination)}</>}</span>}
                     <span>{L(`About ${clockTime(arrival.expected, true)} (estimate)`, `Περίπου ${clockTime(arrival.expected, true)} (εκτίμηση)`)}</span>
                   </li>
                 ))}</ul>
@@ -1381,9 +1382,10 @@ export default function App() {
                 <ul className="data-list" role="list">{station.arrivals.map(arrival => (
                   <li key={arrival.vehicle}>
                     <b>{arrival.line} · {arrival.vehicle}</b>
-                    {arrival.destination && <span>{L('Towards', 'Προς')} {stationName(arrival.destination)}</span>}
+                    {arrival.destination && <span>{[station.id, station.name].includes(arrival.destination) ? L('Terminates here', 'Τερματίζει εδώ')
+                      : <>{L('Towards', 'Προς')} {stationName(arrival.destination)}</>}</span>}
                     <span>{arrival.here ? L('At the station', 'Στον σταθμό')
-                      : L(`${arrival.eta_s} s (simulator time)`, `${arrival.eta_s} δευτ. (χρόνος προσομοίωσης)`)}</span>
+                      : L(`${duration(arrival.eta_s)} (simulator time)`, `${duration(arrival.eta_s)} (χρόνος προσομοίωσης)`)}</span>
                   </li>
                 ))}</ul>
               ) : <p>{station.open ? L('No upcoming arrivals.', 'Καμία άφιξη σύντομα.') : L('Station closed.', 'Ο σταθμός είναι κλειστός.')}</p>}
@@ -1496,11 +1498,12 @@ export default function App() {
         />}
 
         {view === 'status' && <>
+          <h2 id="stations-title">{L('Stations with live status', 'Σταθμοί με ζωντανή κατάσταση')}</h2>
           {!boardFresh && stations.length > 0 && <p>{L('Last reported station status.', 'Η τελευταία γνωστή κατάσταση των σταθμών.')}</p>}
-          <ul className="data-list" role="list">{stations.map(item => (
+          <ul aria-labelledby="stations-title" className="data-list" role="list">{stations.map(item => (
             <li key={item.id}>
               <button className="station-link" type="button" onClick={() => selectStation(item.id)}>{localName(item)}</button>
-              <span>{item.lines.join(', ')}</span>
+              <span>{item.lines.map(id => planner.lineName(id)).join(', ')}</span>
               <Status kind={item.accessible ? 'ok' : 'warning'}>
                 {!item.open ? L('Closed', 'Κλειστός') : item.accessible ? L('Step-free access', 'Πρόσβαση χωρίς σκαλιά')
                   : L('Step-free access unavailable', 'Χωρίς πρόσβαση χωρίς σκαλιά')}

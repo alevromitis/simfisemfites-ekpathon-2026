@@ -20,6 +20,14 @@ export function L(en: string, el: string) {
   return current === 'el' ? el : en
 }
 
+// A wait or walk as minutes and seconds ("5 min 13 s"), which is easier to take in than "313 s".
+export function duration(total: number) {
+  const seconds = Math.max(0, Math.ceil(total))
+  const minutes = Math.floor(seconds / 60), rest = seconds % 60
+  if (!minutes) return L(`${rest} s`, `${rest} δευτ.`)
+  return rest ? L(`${minutes} min ${rest} s`, `${minutes} λεπ. ${rest} δευτ.`) : L(`${minutes} min`, `${minutes} λεπ.`)
+}
+
 // Greek plural: `count(3, 'route', 'routes', 'διαδρομή', 'διαδρομές')`.
 export function count(n: number, enOne: string, enMany: string, elOne: string, elMany: string) {
   return `${n} ${n === 1 ? L(enOne, elOne) : L(enMany, elMany)}`

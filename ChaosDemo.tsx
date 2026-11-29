@@ -3,7 +3,7 @@ import {
   demoEquipment, demoFrame, demoLineStroke, demoNeeds, demoNetwork, demoPlanner, demoSpeed,
   exampleJourney, motionWindow, phases, scenarios, timelineFor, type Scenario,
 } from './chaos-demo'
-import { alertText, equipmentLabel, L, language } from './i18n'
+import { alertText, duration, equipmentLabel, L, language } from './i18n'
 import type { Leg } from './planner'
 import './chaos-demo.css'
 
@@ -13,7 +13,7 @@ const eventNames = {
   station: stationName,
   equipment: (id: string) => demoEquipment.find(item => item.id === id)?.label,
 }
-const seconds = (value: number) => L(`${Math.ceil(value)} sec`, `${Math.ceil(value)} δευτ.`)
+const seconds = duration
 
 function legText(leg: Leg) {
   if (leg.kind === 'walk') {
@@ -238,7 +238,9 @@ export function ChaosDemo() {
               ? L('at the station', 'στον σταθμό')
               : L(`arrival in ${seconds(arrival.eta)}`, `άφιξη σε ${seconds(arrival.eta)}`)}
               {frame.feedPaused && L(' when last updated', ' κατά την τελευταία ενημέρωση')}
-              {' · '}{L('Towards', 'Προς')} {stationName(demoNetwork.stations.find(item => item.name === arrival.dest)?.id ?? arrival.dest)}
+              {' · '}{(demoNetwork.stations.find(item => item.name === arrival.dest)?.id ?? arrival.dest) === station
+                ? L('Terminates here', 'Τερματίζει εδώ')
+                : <>{L('Towards', 'Προς')} {stationName(demoNetwork.stations.find(item => item.name === arrival.dest)?.id ?? arrival.dest)}</>}
             </li>
           ))}</ul>
         ) : <p>{L('No arrivals listed.', 'Δεν εμφανίζονται αφίξεις.')}</p>}

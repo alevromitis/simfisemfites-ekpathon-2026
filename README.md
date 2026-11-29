@@ -96,6 +96,7 @@ Key documents:
 - [Doko research](docs/doko-research.md): the problem, existing solutions, laws and the business case
 - [Simulated sensors](docs/doko-sensors.md) and [rider reports](docs/doko-crowdsourcing.md): where Doko's data comes from
 - [Frontend comparison and accessibility checks](docs/doko-frontend-comparison.md) and [frontend basis in the accessibility workshop](docs/frontend-deck-basis.md)
+- [Accessibility review of the whole entry](docs/accessibility-review.md): app, deck, demo video, documents and the pitch, from the point of view of disabled riders, judges and teammates
 - [Backend API](doko-sim/API.md) and [simulator handoff](doko-sim/HANDOFF.md)
 - [Submission checklist](docs/submission-checklist.md), [contributions](docs/team.md) and [AI tools declaration](docs/ai-tools.md)
 

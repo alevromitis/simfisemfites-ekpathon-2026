@@ -1,0 +1,21 @@
+WEBVTT
+
+NOTE Text description of the silent Doko demo recording. Each cue repeats the on-screen callout and says what the screen shows, for viewers who cannot see the video or read the small callouts.
+
+00:00.000 --> 00:02.000
+[No sound] Doko's station board opens on a phone-sized screen.
+
+00:02.000 --> 00:08.000
+Doko, accessible transit alerts. This walkthrough uses a simulated Athens feed. At Syntagma, the rider selects vehicle M1-01 and starts arrival alerts.
+
+00:08.000 --> 00:12.000
+1. Read the approaching alert. A strip above the bottom menu says "M1-01 reaches Syntagma in 20 s". Doko also announces it to screen readers and can vibrate on supported devices.
+
+00:12.000 --> 00:18.000
+2. Check the arrival. "M1-01 arrived at Syntagma." The arrival ends this watch. The Alerts view keeps a record of what the app said.
+
+00:18.000 --> 00:24.000
+3. Watch for lift disruptions. A simulated lift outage at Syntagma appears as text: "Elevator, street to platform at Syntagma is out." This can matter before the next leg of a journey.
+
+00:24.000 --> 00:30.680
+4. Review route accessibility. A trip from Syntagma to the Airport with the step-free filter. Each route labels walking, boarding and other steps where access is unknown.

@@ -237,9 +237,10 @@ function PlacePicker({ label, purpose, planner, stations, value, onChange }: {
       </select>
       <label htmlFor={id + 'search'}>{L('Or search for an address in Athens', 'Ή αναζήτησε διεύθυνση στην Αθήνα')}<span className="sr-only"> ({label})</span></label>
       <div className="search-row">
-        <input autoComplete="street-address" id={id + 'search'} onChange={event => setQuery(event.target.value)}
+        {/* address-line1, not street-address: street-address is only valid on a multi-line field (WCAG 1.3.5). */}
+        <input autoComplete="address-line1" enterKeyHint="search" id={id + 'search'} onChange={event => setQuery(event.target.value)}
           onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); void runSearch() } }}
-          type="search" value={query} />
+          type="text" value={query} />
         <button className="button" onClick={() => void runSearch()} type="button">{L('Search', 'Αναζήτηση')}<span className="sr-only"> {purpose}</span></button>
       </div>
       <p className="setting-note">{L('Doko sends what you type here to OpenStreetMap’s place search.',
