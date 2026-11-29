@@ -12,7 +12,9 @@
     {"id":"EQ_AKR_ELV","station":"akropoli","type":"elevator","label":"Elevator, street to platform"},
     {"id":"EQ_AKR_ESC","station":"akropoli","type":"escalator","label":"Escalator, street to platform"},
     {"id":"EQ_FIX_ELV","station":"syngrou-fix","type":"elevator","label":"Elevator, street to platform"},
-    {"id":"EQ_FIX_ESC","station":"syngrou-fix","type":"escalator","label":"Escalator, street to platform"}
+    {"id":"EQ_FIX_ESC","station":"syngrou-fix","type":"escalator","label":"Escalator, street to platform"},
+    {"id":"EQ_ZAP_LIFT","station":"ZAP","type":"ramp_lift","label":"Platform lift"},
+    {"id":"EQ_FIXT_LIFT","station":"fix","type":"ramp_lift","label":"Platform lift"}
   ],
   "equipment_states": ["ok","fault"],
   "station_states": ["open","closed"],

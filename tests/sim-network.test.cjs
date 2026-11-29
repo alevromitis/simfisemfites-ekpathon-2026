@@ -69,3 +69,16 @@ test('multi-stop trains announce intermediate stops in both directions and conti
   to(641);
   assert.notDeepEqual(sim.xy(train, sim.where(train)), position);
 });
+
+test('tram stops keep the two sample platform lifts', () => {
+  const lifts = sensors.equipment_sensors.filter(item => item.type === 'ramp_lift');
+  assert.deepEqual(lifts.map(item => [item.id, item.station]), [['EQ_ZAP_LIFT', 'ZAP'], ['EQ_FIXT_LIFT', 'fix']]);
+  const sim = new Sim(structuredClone(network), sensors);
+  const events = [];
+  sim.on(event => events.push(event));
+  sim.setEquip('EQ_ZAP_LIFT', false);
+  assert.equal(events.at(-1).type, 'station.equipment_fault');
+  assert.equal(events.at(-1).station, 'ZAP');
+  sim.setEquip('EQ_ZAP_LIFT', true);
+  assert.equal(events.at(-1).type, 'station.equipment_restored');
+});

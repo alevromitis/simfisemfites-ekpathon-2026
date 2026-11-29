@@ -71,7 +71,7 @@ Sources: [OASA network map](https://www.oasa.gr/wp-content/uploads/2023/04/Trans
 - A transfer's `requires_equipment` lists the lifts that must be working for the modeled walk to be step-free.
 
 ## Sensors and events (`sensors.json`)
-- **Equipment sensors:** each of the six metro stations has a sample lift and escalator. These are fictional equipment states.
+- **Equipment sensors:** each of the six metro stations has a sample lift and escalator, and the Zappeion and Fix tram stops each have a sample platform lift (`ramp_lift`, from the original Doko-Sim sensors). These are fictional equipment states.
 - **Station and vehicle state:** a station is `open` or `closed`, a vehicle is `running` or `broken`, each with a free-text reason.
 - **Door sensors:** per door, states `closed`, `open`, `fault`. Doors are open only while the vehicle dwells at a station. A jammed door shows `fault`.
 - **Events** (`event_types`), each with `severity`, `push`, `vibrate` (ms pattern) and a text template:
