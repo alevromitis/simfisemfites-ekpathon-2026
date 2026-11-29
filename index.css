@@ -397,6 +397,9 @@ h3 {
 }
 .trip-warning h3 { margin: 0; }
 .trip-warning p { margin-bottom: 0; }
+/* Failover suggestions: each one with its own switch button. */
+.failover-list { margin: 12px 0 0; padding: 0; list-style: none; display: grid; gap: 12px; }
+.failover-list li { display: grid; justify-items: start; gap: 8px; padding-top: 12px; border-top: 2px solid var(--ink); }
 
 .issue-list { margin: 12px 0 0; padding: 0; list-style: none; display: grid; gap: 10px; }
 .issue-list li { display: grid; justify-items: start; gap: 4px; }

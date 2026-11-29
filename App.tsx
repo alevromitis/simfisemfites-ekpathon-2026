@@ -5,7 +5,7 @@ import {
   type ProviderClock, type PushSetup, type PushState, type PushWatch,
 } from './alerts'
 import type { Place } from './geo'
-import { normalDay, Planner, planTrip, withDemoFaults, type Issue, type LiveState, type Route, type Topology } from './planner'
+import { failover, normalDay, Planner, planTrip, routeSummary, withDemoFaults, type Issue, type LiveState, type Route, type Topology } from './planner'
 import { mapLines, mapStations, NearbyStations, TransitMap, TripPlannerView } from './TripPlanner'
 import { athensTopology } from './athens-network'
 import { HelpView } from './Help'
@@ -696,7 +696,11 @@ export default function App() {
   const [trip, setTrip] = useState<{ from: Place; to: Place } | null>(null)
   const [planStart, setPlanStart] = useState<Place | null>(null)
   const [followed, setFollowed] = useState<Route | null>(null)
-  const followedIssues = useRef<Map<string, Issue> | null>(null)
+  // Option 1 when the trip was planned. Doko watches it for failures until the rider follows another route.
+  const [planned, setPlanned] = useState<Route | null>(null)
+  const watched = followed ?? planned
+  // What was wrong on the watched route at the last check, and which route that was.
+  const followedIssues = useRef<{ signature: string; issues: Map<string, Issue> } | null>(null)
   const planner = useMemo(() => new Planner(athensTopology(topology)), [topology])
   const stationChoices = useMemo(() => {
     const all = new Map<string, Pick<Station, 'id' | 'name' | 'name_el' | 'lines'>>(stations.map(item => [item.id, item]))
@@ -1072,23 +1076,26 @@ export default function App() {
     }
   }, [status, topologyAttempt])
 
-  // A followed route: alert when a lift, station or line on it changes, and say whether a better route exists.
+  // Failover for the watched route (followed, or option 1 of the planned trip): when a lift, station or line on it
+  // fails, alert at once and name the route to take instead. Switching happens in Plan a trip, with one button.
   useEffect(() => {
-    if (!followed || !trip) {
+    if (!watched || !trip) {
       followedIssues.current = null
       return
     }
-    const issues = planner.issues(followed, planLive, needs)
-    const previous = followedIssues.current
+    const issues = planner.issues(watched, planLive, needs)
+    const previous = followedIssues.current?.signature === watched.signature ? followedIssues.current.issues : null
     const now = new Map(issues.map(issue => [issue.key, issue]))
-    followedIssues.current = now
+    followedIssues.current = { signature: watched.signature, issues: now }
     if (!previous) return
     const added = issues.filter(issue => !previous.has(issue.key))
     const cleared = [...previous.values()].filter(issue => !now.has(issue.key))
     if (added.length) {
       const best = planner.options(trip.from, trip.to, planLive, needs, 1)[0]
-      const advice = best && best.signature !== followed.signature
-        ? L('Doko found another route: open Plan a trip.', 'Το Doko βρήκε άλλη διαδρομή: άνοιξε το «Σχεδίασε διαδρομή».')
+      const instead = failover(planner, trip.from, trip.to, watched, planLive, needs, 1)?.alternatives[0]
+      const advice = instead
+        ? L(`Take this instead: ${routeSummary(planner, instead.route)}. Open Plan a trip to switch.`,
+          `Πάρε αυτή αντί γι’ αυτήν: ${routeSummary(planner, instead.route)}. Άνοιξε το «Σχεδίασε διαδρομή» για να αλλάξεις.`)
         : best ? L('There is no better route now. Allow extra time.', 'Δεν υπάρχει καλύτερη διαδρομή τώρα. Υπολόγισε επιπλέον χρόνο.')
           : needs.stepFree ? L('Doko found no route with the step-free filter.', 'Το Doko δεν βρήκε διαδρομή με το φίλτρο πρόσβασης χωρίς σκαλιά.')
             : L('There is no route now.', 'Δεν υπάρχει διαδρομή τώρα.')
@@ -1098,7 +1105,7 @@ export default function App() {
       notify(L(`Your trip to ${trip.to.name}: fixed now. `, `Η διαδρομή σου προς ${trip.to.name}: διορθώθηκε. `)
         + cleared.map(issue => fixedText(issue.text)).join(' '), language(), { tag: 'doko-trip', vibrate: [300] })
     }
-  }, [followed, planner, trip, planLive, needs, notify])
+  }, [watched, planner, trip, planLive, needs, notify])
 
   // Planning: if something on the usual route is affected now, say so at once, with what to do instead.
   function planNow(from: Place, to: Place) {
@@ -1106,6 +1113,8 @@ export default function App() {
     setPlanStart(null)
     setFollowed(null)
     const result = planTrip(planner, from, to, planLive, needs)
+    followedIssues.current = null
+    setPlanned(result.options[0]?.route ?? null)
     const rerouted = result.usual && result.options[0] && result.options[0].route.signature !== result.usual.signature
     const issues = result.usualIssues.map(issue => issue.text).join(' ')
     if (!result.options.length) {
@@ -1458,6 +1467,7 @@ export default function App() {
           current={fresh}
           demo={demoFaults}
           followed={followed?.signature ?? null}
+          watched={watched}
           live={planLive}
           needs={needs}
           onBoard={selectStation}

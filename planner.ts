@@ -4,7 +4,7 @@
 // a shortest-path search where closed stations, stopped lines and, for riders who need step-free access,
 // broken lifts remove the parts of the network they affect.
 import { isAthensLine, rideSeconds, runsAt, type AthensLine } from './athens-network'
-import { distance, walkSeconds, type Place } from './geo'
+import { distance, distanceText, minutesText, walkSeconds, type Place } from './geo'
 import { equipmentLabel, L, lineName, reasonText, stationName } from './i18n'
 
 // `access_s`: seconds from the street or another line's platform to this station's platform. `live`: the Doko server
@@ -415,4 +415,38 @@ export function withDemoFaults(live: LiveState, demo: { equipment: string[]; clo
     closed: { ...Object.fromEntries(demo.closed.map(id => [id, 'demo'])), ...live.closed },
     equipmentOut: [...new Set([...live.equipmentOut, ...demo.equipment])],
   }
+}
+
+// A route in one line, for alerts: the lines it rides and where, and how long it takes.
+export function routeSummary(planner: Planner, route: Route) {
+  const rides = route.legs.filter((leg): leg is Extract<Leg, { kind: 'ride' }> => leg.kind === 'ride')
+    .map(leg => `${planner.lineName(leg.line)} ${planner.name(leg.from)} → ${planner.name(leg.to)}`)
+  const walked = route.legs.reduce((meters, leg) => meters + (leg.kind === 'walk' ? leg.meters : 0), 0)
+  const end = route.legs.at(-1)
+  const destination = end?.kind === 'walk' ? end.to.name : ''
+  const way = rides.length ? rides.join(L(', then ', ', μετά '))
+    : L(`Walk ${distanceText(walked)} to ${destination}`, `Περπάτημα ${distanceText(walked)} ως: ${destination}`)
+  return L(`${way}, about ${minutesText(route.seconds)}`, `${way}, περίπου ${minutesText(route.seconds)}`)
+}
+
+// Failover for the route the rider is taking: what on it is affected now, and up to `count` other routes that avoid
+// it. An alternative must not be blocked, and must have fewer problems than the watched route, or the watched route
+// must be blocked. Null when nothing on the watched route is affected.
+export type Failover = { issues: Issue[]; blocked: boolean; alternatives: { route: Route; issues: Issue[] }[] }
+export function failover(planner: Planner, from: Place, to: Place, watched: Route, live: LiveState, needs: Needs, count = 2): Failover | null {
+  const current = { ...live, at: live.at ?? Date.now() }
+  const issues = planner.issues(watched, current, needs)
+  if (!issues.length) return null
+  const blocked = issues.some(issue => issue.severity === 'blocks')
+  const alternatives = planner.options(from, to, current, needs, count + 2)
+    .filter(route => route.signature !== watched.signature)
+    .map(route => ({ route, issues: planner.issues(route, current, needs) }))
+    .filter(option => !option.issues.some(issue => issue.severity === 'blocks') && (blocked || option.issues.length < issues.length))
+  // Two routes that read the same to the rider (the same rides, or the same walk) are one suggestion.
+  const seen = new Set<string>()
+  const distinct = alternatives.filter(option => {
+    const text = routeSummary(planner, option.route)
+    return !seen.has(text) && !!seen.add(text)
+  }).slice(0, count)
+  return { issues, blocked, alternatives: distinct }
 }

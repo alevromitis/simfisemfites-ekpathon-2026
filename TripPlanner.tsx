@@ -5,7 +5,7 @@ import {
   distance, distanceText, googleMapsLink, locate, minutesText, samplePlace, searchPlaces, walkSeconds, type LocateError,
   type Place,
 } from './geo'
-import type { Issue, LiveState, Needs, NetStation, Planner, Route, TripPlan } from './planner'
+import { failover, routeSummary, type Issue, type LiveState, type Needs, type NetStation, type Planner, type Route, type TripPlan } from './planner'
 import MapView, { type MapLine, type MapPath, type MapPlace, type MapStation } from './MapView'
 import { count, equipmentLabel, L, language, locale, stationName } from './i18n'
 
@@ -348,6 +348,8 @@ export function TripPlannerView(props: {
   start: Place | null
   onPlan: (from: Place, to: Place) => void
   followed: string | null
+  // The route Doko watches for failures: the followed one, or option 1 from when the trip was planned.
+  watched: Route | null
   onFollow: (route: Route | null) => void
   demo: { equipment: string[]; closed: string[] }
   setDemo: (demo: { equipment: string[]; closed: string[] }) => void
@@ -380,7 +382,16 @@ export function TripPlannerView(props: {
   }
 
   const fastest = plan?.options[0]
-  const usualAffected = plan && plan.usual && plan.usualIssues.length > 0
+  // Failover: the watched route is affected now. Offer the routes that avoid it, or say there is none if the rider
+  // chose this route.
+  const fail = plan && props.watched ? failover(planner, plan.from, plan.to, props.watched, live, needs) : null
+  const failoverShown = fail && (fail.alternatives.length > 0 || followed === props.watched?.signature) ? fail : null
+  const usualAffected = !failoverShown && plan && plan.usual && plan.usualIssues.length > 0
+  function switchTo(route: Route) {
+    props.onFollow(route)
+    // The card and its buttons go away, so move focus to the routes.
+    resultsHeading.current?.focus()
+  }
   const rerouted = usualAffected && fastest && fastest.route.signature !== plan.usual!.signature
   const lifts = planner.topology.equipment.filter(item => item.type === 'elevator' || item.type === 'ramp_lift')
   const stations = [...planner.topology.stations].sort((a, b) => stationName(a).localeCompare(stationName(b), locale()))
@@ -419,6 +430,31 @@ export function TripPlannerView(props: {
       {(props.demo.equipment.length > 0 || props.demo.closed.length > 0) && (
         <p className="feed-alert">{L('Demo faults are on. They change only these routes, on this device.',
           'Οι βλάβες επίδειξης είναι ενεργές. Αλλάζουν μόνο αυτές τις διαδρομές, σε αυτή τη συσκευή.')}</p>
+      )}
+      {failoverShown && (
+        <div className="trip-warning failover" role="group" aria-labelledby="failover-title">
+          <h3 id="failover-title">{failoverShown.blocked
+            ? L('Your route is blocked now', 'Η διαδρομή σου είναι κλειστή τώρα')
+            : L('Your route is affected now', 'Η διαδρομή σου επηρεάζεται τώρα')}</h3>
+          <p>{L('Your route:', 'Η διαδρομή σου:')} {routeSummary(planner, props.watched!)}</p>
+          <IssueList issues={failoverShown.issues} />
+          {failoverShown.alternatives.length ? <>
+            <p>{L('Doko suggests instead:', 'Το Doko προτείνει αντί γι’ αυτήν:')}</p>
+            <ol className="failover-list" role="list">{failoverShown.alternatives.map(({ route, issues }, index) => (
+              <li key={route.signature}>
+                <b>{routeSummary(planner, route)}</b>
+                {issues.length > 0 && <IssueList issues={issues} />}
+                <button className="button" onClick={() => switchTo(route)} type="button">
+                  {L('Switch to this route', 'Άλλαξε σε αυτή τη διαδρομή')}
+                  <span className="sr-only"> ({L('suggestion', 'πρόταση')} {index + 1})</span>
+                </button>
+              </li>
+            ))}</ol>
+          </> : <p>{failoverShown.blocked
+            ? L('Doko found no other route. Try different stops, or check Google Maps.',
+              'Το Doko δεν βρήκε άλλη διαδρομή. Δοκίμασε διαφορετικές στάσεις ή δες τους Χάρτες Google.')
+            : L('There is no better route right now. Allow extra time.', 'Δεν υπάρχει καλύτερη διαδρομή αυτή τη στιγμή. Υπολόγισε επιπλέον χρόνο.')}</p>}
+        </div>
       )}
       {usualAffected && (
         <div className="trip-warning">
