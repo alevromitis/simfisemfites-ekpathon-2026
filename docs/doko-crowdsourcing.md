@@ -4,12 +4,14 @@
 
 The demo gets arrivals, announcements and equipment status from [simulated provider sensors](doko-sensors.md). Riders can share a broken lift, a broken escalator or a station closure from the station board. Reports appear alongside provider updates with their own source and timestamp. Announcement text comes from the simulated speaker system.
 
-1. Open a station, scroll to **Lifts and escalators**, and choose a problem from the list. The form uses fixed choices and sends the station or equipment ID and a random device ID. It asks for no account, free text or GPS location.
-2. The first report awaits rider confirmation. A second device reporting or confirming the same problem marks it as confirmed by riders. Multiple submissions from the same device count once.
-3. Use **Still true** or **Fixed now** on an existing report. Two devices voting that the problem is resolved clear it. The original reporter can also withdraw it if nobody else confirms it.
-4. Active reports expire after one hour for a closure or three hours for an equipment fault, from the last confirmation. The server keeps them in memory and limits new reports to one per minute per device.
+1. Open a station, scroll to **Lifts and escalators**, and choose a problem from the list. The form uses fixed choices and sends the station or equipment ID and a random device ID. It asks for no account, free text or GPS location. The instructions sit above the list, and the list marks problems that are already reported or that the provider already shows as out of service.
+2. The first report shows as **Not confirmed yet** (a dashed outline). A second device reporting or confirming the same problem marks it **Confirmed by riders** (a solid badge). Multiple submissions from the same device count once.
+3. Each report says how old it is ("Reported 12 min ago"), how many riders say it is true, when it was last confirmed and the time it will disappear. The phone remembers its own answer ("You reported this.") and marks the pressed button with a tick; the server never shows other riders who answered.
+4. Use **Still true** or **Fixed now** on an existing report. Two devices voting that the problem is resolved clear it, and the board then lists it under **Recently fixed, say riders** for an hour. The original reporter sees **Take back my report** instead of **Fixed now** while nobody else has confirmed it; a report taken back is not listed as fixed.
+5. Reports also appear where riders look first: a report about a lift or escalator shows next to that item's provider status ("2 riders say it is not working"), and a closure report shows under the arrivals heading. They sit next to the provider's status, never instead of it.
+6. Active reports expire after one hour for a closure or three hours for an equipment fault, from the last confirmation. The server keeps them in memory and limits new reports to one per minute per device.
 
-To try the React demo, open the same station in two browser profiles. Report a fault in the first, then choose **Still true** in the second. The other station board polls for changes roughly every five seconds. Select **Fixed now** in both profiles to clear the report. The [earlier Python demo](../src/doko-live/README.md) also has a rider-report flow.
+To try the React demo, open the same station in two browser profiles. Report a fault in the first, then choose **Still true** in the second. The other station board polls for changes roughly every five seconds. Select **Fixed now** in both profiles to clear the report. Rider reports are available only at stations in the simulated network; stations outside it (for example Άνω Λιόσια) show no live board and no report form. The [earlier Python demo](../src/doko-live/README.md) also has a rider-report flow.
 
 ## Background research
 

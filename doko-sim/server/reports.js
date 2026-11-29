@@ -79,7 +79,8 @@ function attach({ route, API, need, fail, S }) {
     /* Cleared when enough riders say it works, or when nobody still says it is broken (the reporter takes it back). */
     if (r.no.size >= CLEAR_VOTES || !r.yes.size) {
       active.delete(r.id);
-      cleared.push({ id: r.id, kind: r.kind, station: r.station, equipment: r.equipment, at: now });
+      cleared.push({ id: r.id, kind: r.kind, station: r.station, equipment: r.equipment, at: now,
+        by: r.no.size >= CLEAR_VOTES ? 'riders' : 'reporter' });   /* riders said fixed, or the reporter took it back */
       return { report: null, cleared: true };
     }
     return { report: view(r), cleared: false };

@@ -13,7 +13,7 @@ import {
   alertText, type AlertFacts, count, equipmentLabel, L, language, locale, reasonText,
  setLanguage, stationName as localName, type Language,
 } from './i18n'
-import { RiderReports } from './Reports'
+import { RiderReports, type RiderReport } from './Reports'
 import { ChaosDemo } from './ChaosDemo'
 
 type View = 'home' | 'plan' | 'status' | 'alerts' | 'settings' | 'help' | 'demo'
@@ -620,6 +620,8 @@ export default function App() {
   const [monitoring, setMonitoring] = useState(false)
   const arrivalStart = useRef<number | undefined>(undefined)
   const [watchStation, setWatchStation] = useState(false)
+  // The open station's rider reports, from its RiderReports poll, so the equipment list can show them too.
+  const [riderReports, setRiderReports] = useState<RiderReport[]>([])
   const [stationStreamReady, setStationStreamReady] = useState(false)
   const [streamReady, setStreamReady] = useState(false)
   const [history, setHistory] = useState(loadHistory)
@@ -1360,6 +1362,11 @@ export default function App() {
             </>}
             {station && <>
               <h3>{L(`Arrivals at ${localName(station)}`, `Αφίξεις: ${localName(station)}`)}</h3>
+              {station.open && riderReports.filter(report => report.station === station.id && report.kind === 'closed').map(report => (
+                <p key={report.id}><span className={`status ${report.confirmed ? 'status-warning' : 'status-caution'}`}><b aria-hidden="true">!</b> {report.confirmed
+                  ? L(`${report.riders} riders say the station is closed. Check before you travel.`, `${report.riders} επιβάτες λένε ότι ο σταθμός είναι κλειστός. Έλεγξε πριν ταξιδέψεις.`)
+                  : L('A rider says the station is closed. Not confirmed yet.', 'Ένας επιβάτης λέει ότι ο σταθμός είναι κλειστός. Δεν έχει επιβεβαιωθεί ακόμα.')}</span></p>
+              ))}
               {!boardFresh ? estimatedArrivals.length && arrivalsSavedAt !== null ? <>
                 <p>{L(`Estimated from the update at ${clockTime(arrivalsSavedAt)}. Check the station screens.`,
                   `Εκτίμηση από την ενημέρωση των ${clockTime(arrivalsSavedAt)}. Έλεγξε τις οθόνες του σταθμού.`)}</p>
@@ -1428,7 +1435,15 @@ export default function App() {
               {!boardFresh && <p>{L('Last reported equipment status.', 'Η τελευταία γνωστή κατάσταση του εξοπλισμού.')}</p>}
               {station.equipment.length ? <ul className="data-list" role="list">{station.equipment.map(item => (
                 <li key={item.id}><b>{equipmentLabel(item.label)}</b><Status kind={item.ok ? 'ok' : 'warning'}>{item.ok
-                  ? L('Working', 'Λειτουργεί') : L('Out of service', 'Εκτός λειτουργίας')}</Status></li>
+                  ? L('Working', 'Λειτουργεί') : L('Out of service', 'Εκτός λειτουργίας')}</Status>
+                  {/* A rider report sits next to the provider's status, never instead of it. */}
+                  {riderReports.filter(report => report.station === station.id && report.equipment === item.id).map(report => (
+                    <span className={`status ${report.confirmed ? 'status-warning' : 'status-caution'}`} key={report.id}>
+                      <b aria-hidden="true">!</b> {report.confirmed
+                        ? L(`${report.riders} riders say it is not working`, `${report.riders} επιβάτες λένε ότι δεν λειτουργεί`)
+                        : L('A rider says it is not working', 'Ένας επιβάτης λέει ότι δεν λειτουργεί')}
+                    </span>
+                  ))}</li>
               ))}</ul> : <p>{L('The provider lists no equipment at this station.', 'Ο πάροχος δεν καταγράφει εξοπλισμό σε αυτόν τον σταθμό.')}</p>}
               <button className="button full" type="button" disabled={!fresh && !watchStation}
                 onClick={() => setWatchStation(!watchStation)}>
@@ -1438,7 +1453,7 @@ export default function App() {
               {watchStation && <p role="status">{fresh && stationStreamReady
                 ? L('Watching for station closures and equipment changes.', 'Παρακολουθείς κλεισίματα του σταθμού και αλλαγές στον εξοπλισμό.')
                 : L('Waiting for the station alert connection.', 'Αναμονή για τη σύνδεση ειδοποιήσεων του σταθμού.')}</p>}
-              <RiderReports api={api} equipment={station.equipment} key={station.id} station={station.id}
+              <RiderReports api={api} equipment={station.equipment} key={station.id} onReports={setRiderReports} station={station.id}
                 stationLabel={localName(station)} />
             </section>
             <section className="section-block" aria-labelledby="transfers-title">

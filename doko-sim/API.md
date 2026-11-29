@@ -124,7 +124,7 @@ Watches and generated VAPID keys are saved to `${DATA_FILE}.push.json`, or the p
 
 Riders report a broken lift or escalator, or a closed station, and riders who pass answer "still true?". Reports sit next to the provider's data, never instead of it. Code: `server/reports.js` (no dependencies; same rules as the Python app's reports).
 
-- `GET /api/v1/reports?station=SYN` returns `{active: [report], cleared: [{id, kind, station, equipment, at}], rules}`. A report is `{id, kind, station, equipment, created, last_confirmed, riders, fixed_votes, confirmed, expires}`. `confirmed` is true once 2 riders, the reporter included, say it is true.
+- `GET /api/v1/reports?station=SYN` returns `{active: [report], cleared: [{id, kind, station, equipment, at, by}], rules}`. `by` is `riders` when riders voted it fixed and `reporter` when the reporter took it back. A report is `{id, kind, station, equipment, created, last_confirmed, riders, fixed_votes, confirmed, expires}`. `confirmed` is true once 2 riders, the reporter included, say it is true.
 - `POST /api/v1/reports` with `{kind: "equipment" | "closed", station, equipment?, device}`. `equipment` must be an id the provider lists at that station. A report of something already reported counts as a "still true" answer and returns `merged: true`. One new report a minute per device, else `429`.
 - `POST /api/v1/reports/vote` with `{id, vote: "yes" | "no", device}`. `yes` means still broken or closed. Two `no` answers clear a report, and so does the reporter answering `no` when nobody else said `yes`. It returns `{report | null, cleared}`.
 - `device` is a random id of 8 to 64 letters, digits, `-` or `_` that the app makes and keeps on the phone. It identifies nobody and never leaves the server.

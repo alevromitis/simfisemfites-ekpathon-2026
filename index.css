@@ -513,6 +513,9 @@ h3 {
 .rider-reports { margin-top: 32px; border-top: 2px solid var(--ink); padding-top: 8px; }
 .rider-reports .link-row .station-link { padding: 0; }
 .rider-reports [aria-disabled='true'] { opacity: .65; cursor: default; }
+/* The answer this phone gave: a tick as well as the pressed state, so it does not rely on colour. */
+.rider-reports [aria-pressed='true']::before { content: '✓ '; }
+.rider-reports h4 { margin: 24px 0 0; }
 /* Long equipment names in the options must not widen the page on a 320 px screen. */
 .rider-reports select { width: 100%; max-width: 100%; min-width: 0; text-overflow: ellipsis; }
 
