@@ -1,6 +1,6 @@
 # Demo script: the Doko simulator on stage
 
-This is the presenter's step-by-step for slide 4 («Υλοποίηση & Demo», about 50 s of the 3-minute pitch). The demo is the **Disruption demo** («Επίδειξη διαταραχών») inside the rider app. It runs Evan's simulator engine (`doko-sim/sim.js`) in the browser, with fixed timings, so every run looks the same. It needs no server, so the live feed cannot break it mid-pitch. Faults you trigger there stay in the demo and never reach real riders.
+This is the presenter's step-by-step for slide 4 («Υλοποίηση & Demo», about 50 s of the 3-minute pitch). The demo is the **Disruption demo** («Επίδειξη διαταραχών») inside the rider app. It runs Evan's simulator engine (`doko-sim/sim.js`) in the browser, on a live clock: vehicles, arrivals and metrics move in real time, while faults happen only when you press the step button, so the alerts and trip results are the same every run. It needs no server, so the live feed cannot break it mid-pitch. Faults you trigger there stay in the demo and never reach real riders.
 
 The on-screen text quoted below was checked on the public app on 29 November 2026 (Greek interface, deploy cf3c82c). Arrival times on the board move, so the script never reads them out.
 
@@ -34,8 +34,8 @@ The «Επόμενο βήμα» button is the big filled one; «Προηγούμ
 ## If something goes wrong
 
 - **The page does not load or the Wi-Fi is down:** play the backup video and narrate it with its [transcript](../demo/README.md#απομαγνητοφώνηση-greek-transcript). Do not troubleshoot on stage.
-- **Wrong scenario or step:** press «Επαναφορά σεναρίου» and start again from row 0. It always returns to the same state.
-- **You pressed «Αναπαραγωγή κίνησης οχημάτων»:** harmless. Vehicles on the map move for a few seconds and stop.
+- **Wrong scenario or step:** press «Επαναφορά σεναρίου» and start again from row 0. It always returns to the same starting state.
+- **You pressed «Παύση ζωντανής ενημέρωσης»:** harmless. The clock freezes; the steps still work. Press «Συνέχιση ζωντανής ενημέρωσης» to restart it.
 
 ## For the Q&A: other scenarios
 

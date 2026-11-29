@@ -27,7 +27,6 @@
 .chaos-step-status { border-inline-start: solid 4px var(--ink); padding-inline-start: 12px; }
 .chaos-demo :is(ol, ul) { padding-inline-start: 1.7em; }
 .chaos-demo :is(ol, ul) li + li { margin-block-start: 4px; }
-.chaos-motion { margin-block-end: 12px; }
 .chaos-topology { margin-block: 12px; }
 .chaos-topology summary { min-height: 44px; padding-block: 10px; font-weight: 700; cursor: pointer; }
 

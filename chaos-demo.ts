@@ -39,8 +39,6 @@ export const demoPlanner = new Planner({
   stations: network.stations.map(station => ({ ...station, live: true })),
   equipment: demoEquipment,
 })
-export const motionWindow = 10
-export const demoSpeed = 5
 export const demoNeeds = { stepFree: true }
 
 export type Scenario = 'lift' | 'escalator' | 'door' | 'closure' | 'breakdown' | 'feed'
@@ -67,15 +65,13 @@ export const phases: Record<Phase, Bilingual> = {
 }
 
 const start = 120
-const disconnect = 140
-const reconnect = 182
 const standardTimeline = [
   { phase: 'baseline', at: start }, { phase: 'fault', at: 140 }, { phase: 'repaired', at: 180 },
 ] as const
 const feedTimeline = [
-  { phase: 'baseline', at: start }, { phase: 'interrupted', at: disconnect },
+  { phase: 'baseline', at: start }, { phase: 'interrupted', at: 140 },
   { phase: 'hiddenFault', at: 152 }, { phase: 'stale', at: 166 },
-  { phase: 'reconnected', at: reconnect }, { phase: 'repaired', at: 202 },
+  { phase: 'reconnected', at: 182 }, { phase: 'repaired', at: 202 },
 ] as const
 
 export function timelineFor(scenario: Scenario): readonly { phase: Phase; at: number }[] {
@@ -93,12 +89,16 @@ const faults: Record<Scenario, SetFault> = {
   feed: (sim, working) => sim.setEquip('EQ_SYN_ELV', working),
 }
 
-// Run a fresh simulator for each sample. Stage timestamps and faults are fixed, so rewind and reset are repeatable.
+// Run a fresh simulator for each sample. `reached` holds the simulator time at which each step so far was entered,
+// so the clock can keep running while a later step's fault waits for the presenter.
 // The engine annotates its input lines, so every instance gets its own network copy.
-export function demoFrame(scenario: Scenario, at: number) {
+export function demoFrame(scenario: Scenario, at: number, reached: readonly number[]) {
   const sim = new DokoSim(structuredClone(network), sensors)
-  const faultAt = scenario === 'feed' ? 152 : 140
-  const repairAt = scenario === 'feed' ? 202 : 180
+  const timeOf = (phase: Phase) => reached[timelineFor(scenario).findIndex(item => item.phase === phase)] ?? Infinity
+  const faultAt = timeOf(scenario === 'feed' ? 'hiddenFault' : 'fault')
+  const repairAt = timeOf('repaired')
+  const disconnect = timeOf('interrupted')
+  const reconnect = timeOf('reconnected')
   const messages = new Map<string, SimEvent>()
   const incidents: SimEvent[] = []
   sim.on(event => {
@@ -123,13 +123,13 @@ export function demoFrame(scenario: Scenario, at: number) {
     })),
     doorsJammed: sim.veh.flatMap(vehicle => Array.from(vehicle.doorFault, door => ({ vehicle: vehicle.id, door }))),
   }
-  const feedPaused = scenario === 'feed' && at >= disconnect && at < reconnect
+  const feedPaused = at >= disconnect && at < reconnect
   const incidentsAtRider = feedPaused ? incidents.filter(event => event.t < disconnect) : incidents
 
   return {
     live, incidents, incidentsAtRider, feedPaused,
     lastSnapshotAt: feedPaused ? disconnect : at,
-    outageSeconds: scenario === 'feed' ? Math.max(0, Math.min(at, reconnect) - disconnect) : 0,
+    outageSeconds: Math.max(0, Math.min(at, reconnect) - disconnect),
     firstAlertDelay: incidentsAtRider.length === 0 ? null : scenario === 'feed' ? reconnect - faultAt : 0,
     vehicles: sim.veh.map(vehicle => {
       const position = sim.where(vehicle)

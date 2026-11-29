@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
-  demoEquipment, demoFrame, demoLineStroke, demoNeeds, demoNetwork, demoPlanner, demoSpeed,
-  exampleJourney, motionWindow, phases, scenarios, timelineFor, type Scenario,
+  demoEquipment, demoFrame, demoLineStroke, demoNeeds, demoNetwork, demoPlanner,
+  exampleJourney, phases, scenarios, timelineFor, type Scenario,
 } from './chaos-demo'
 import { alertText, duration, equipmentLabel, L, language } from './i18n'
 import type { Leg } from './planner'
@@ -87,50 +87,62 @@ function VehicleLocations({ frame }: { frame: Frame }) {
 
 export function ChaosDemo() {
   const [scenario, setScenario] = useState<Scenario>('lift')
-  const [step, setStep] = useState(0)
+  // Simulator time at which each step so far was entered; its length is the current step.
+  const [reached, setReached] = useState(() => [timelineFor('lift')[0].at])
+  const [now, setNow] = useState(reached[0])
   const [station, setStation] = useState('SYN')
-  const [offset, setOffset] = useState(0)
-  const [playing, setPlaying] = useState(false)
+  const [playing, setPlaying] = useState(() => !matchMedia('(prefers-reduced-motion: reduce)').matches)
   // Blank the step status briefly after a scenario change or reset, so its text is read out even when unchanged.
   const [quiet, setQuiet] = useState(false)
-  const [reduceMotion, setReduceMotion] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
 
   useEffect(() => {
     const preference = matchMedia('(prefers-reduced-motion: reduce)')
-    const sync = () => {
-      setReduceMotion(preference.matches)
-      if (preference.matches) setPlaying(false)
-    }
+    const sync = () => { if (preference.matches) setPlaying(false) }
     preference.addEventListener('change', sync)
     return () => preference.removeEventListener('change', sync)
   }, [])
 
+  // One simulator second per real second. Counting from the wall clock catches up after a throttled background tab.
   useEffect(() => {
-    if (!playing || offset >= motionWindow) return
-    const timeout = window.setTimeout(() => {
-      setOffset(offset + demoSpeed / 10)
-      if (offset + demoSpeed / 10 >= motionWindow) setPlaying(false)
-    }, 100)
-    return () => window.clearTimeout(timeout)
-  }, [offset, playing])
+    if (!playing) return
+    let last = Date.now()
+    const interval = window.setInterval(() => {
+      const passed = Math.floor((Date.now() - last) / 1000)
+      if (passed < 1) return
+      last += passed * 1000
+      setNow(time => time + passed)
+    }, 250)
+    return () => window.clearInterval(interval)
+  }, [playing])
 
   function reannounce() {
     setQuiet(true)
     window.setTimeout(() => setQuiet(false), 100)
   }
 
-  function goToStep(index: number) {
-    setPlaying(false)
-    setOffset(0)
-    setStep(index)
+  const timeline = timelineFor(scenario)
+  const step = reached.length - 1
+  const { phase } = timeline[step]
+
+  function restart(next: Scenario) {
+    const { at } = timelineFor(next)[0]
+    setReached([at])
+    setNow(at)
+    setStation('SYN')
+    reannounce()
   }
 
-  const timeline = timelineFor(scenario)
-  const { phase, at } = timeline[step]
-  const frame = useMemo(() => demoFrame(scenario, at + offset), [scenario, at, offset])
+  function nextStep() {
+    // Pressing early skips ahead to the step's scripted time, so the clock never runs backwards.
+    const at = Math.max(now, timeline[step + 1].at)
+    setReached([...reached, at])
+    setNow(at)
+  }
+
+  const frame = useMemo(() => demoFrame(scenario, now, reached), [scenario, now, reached])
   const rider = useMemo(
-    () => frame.feedPaused ? demoFrame(scenario, frame.lastSnapshotAt) : frame,
-    [scenario, frame],
+    () => frame.feedPaused ? demoFrame(scenario, frame.lastSnapshotAt, reached) : frame,
+    [scenario, frame, reached],
   )
   const isStale = phase === 'stale'
   const alert = frame.incidentsAtRider.at(-1)
@@ -183,10 +195,9 @@ export function ChaosDemo() {
         <div className="chaos-select">
           <label htmlFor="chaos-scenario">{L('Scenario', 'Σενάριο')}</label>
           <select id="chaos-scenario" value={scenario} onChange={event => {
-            setScenario(event.currentTarget.value as Scenario)
-            setStation('SYN')
-            goToStep(0)
-            reannounce()
+            const next = event.currentTarget.value as Scenario
+            setScenario(next)
+            restart(next)
           }}>
             {(Object.keys(scenarios) as Scenario[]).map(id => <option key={id} value={id}>{L(...scenarios[id])}</option>)}
           </select>
@@ -198,11 +209,14 @@ export function ChaosDemo() {
         </ol>
         <div className="chaos-controls">
           <button className="button secondary" type="button" aria-disabled={step === 0}
-            onClick={() => { if (step > 0) goToStep(step - 1) }}>{L('Previous step', 'Προηγούμενο βήμα')}</button>
+            onClick={() => { if (step > 0) setReached(reached.slice(0, -1)) }}>{L('Previous step', 'Προηγούμενο βήμα')}</button>
           <button className="button" type="button" aria-disabled={step === timeline.length - 1}
-            onClick={() => { if (step < timeline.length - 1) goToStep(step + 1) }}>{L('Next step', 'Επόμενο βήμα')}</button>
-          <button className="button secondary" type="button" onClick={() => { setStation('SYN'); goToStep(0); reannounce() }}>
+            onClick={() => { if (step < timeline.length - 1) nextStep() }}>{L('Next step', 'Επόμενο βήμα')}</button>
+          <button className="button secondary" type="button" onClick={() => restart(scenario)}>
             {L('Reset scenario', 'Επαναφορά σεναρίου')}
+          </button>
+          <button className="button secondary" type="button" onClick={() => setPlaying(!playing)}>
+            {playing ? L('Pause live updates', 'Παύση ζωντανής ενημέρωσης') : L('Resume live updates', 'Συνέχιση ζωντανής ενημέρωσης')}
           </button>
         </div>
         <p role="status" aria-atomic="true" className="chaos-step-status">
@@ -274,14 +288,6 @@ export function ChaosDemo() {
         <h2 id="chaos-network-heading">{L('Simulator network', 'Δίκτυο προσομοίωσης')}</h2>
         <p>{L('The network shows what is happening at the source. The rider board above can be behind during an outage.',
           'Το δίκτυο δείχνει τι συμβαίνει στην πηγή. Ο πίνακας επιβάτη μπορεί να έχει καθυστέρηση σε περίπτωση διακοπής.')}</p>
-        {!reduceMotion && <button className="button secondary chaos-motion" type="button" onClick={() => {
-          if (offset >= motionWindow) setOffset(0)
-          setPlaying(!playing)
-        }}>{playing
-            ? L('Pause vehicle movement', 'Παύση κίνησης οχημάτων')
-            : offset >= motionWindow
-              ? L('Replay vehicle movement', 'Επανάληψη κίνησης οχημάτων')
-              : L('Play vehicle movement', 'Αναπαραγωγή κίνησης οχημάτων')}</button>}
         <NetworkMap frame={frame} />
         <ul className="chaos-lines" aria-label={L('Map line legend', 'Υπόμνημα γραμμών χάρτη')}>
           {demoNetwork.lines.map(line => <li key={line.id}>
@@ -320,7 +326,7 @@ export function ChaosDemo() {
           <div><dt>{L('First alert delivery delay', 'Καθυστέρηση παράδοσης πρώτης ειδοποίησης')}</dt>
             <dd>{frame.firstAlertDelay === null ? L('No alert received yet', 'Δεν έχει ληφθεί ειδοποίηση') : seconds(frame.firstAlertDelay)}</dd></div>
           <div><dt>{L('Age of the saved snapshot', 'Παλαιότητα αποθηκευμένων δεδομένων')}</dt>
-            <dd>{seconds(at + offset - frame.lastSnapshotAt)}</dd></div>
+            <dd>{seconds(now - frame.lastSnapshotAt)}</dd></div>
         </dl>
       </section>
     </div>
