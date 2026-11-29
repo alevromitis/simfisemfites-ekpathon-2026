@@ -1,0 +1,64 @@
+.chaos-section {
+  margin-block: 24px;
+  border-top: 2px solid var(--ink);
+  padding-block: 20px 0;
+}
+
+.chaos-select {
+  display: grid;
+  gap: 4px;
+  max-width: 30rem;
+  font-weight: 700;
+}
+
+.chaos-select select {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px;
+  border: 2px solid var(--ink);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+.chaos-phases [aria-current='step'] { font-weight: 900; }
+.chaos-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+.chaos-controls .button[aria-disabled='true'] { background: var(--surface); color: var(--muted); cursor: default; }
+.chaos-step-status { border-inline-start: solid 4px var(--ink); padding-inline-start: 12px; }
+.chaos-demo :is(ol, ul) { padding-inline-start: 1.7em; }
+.chaos-demo :is(ol, ul) li + li { margin-block-start: 4px; }
+.chaos-motion { margin-block-end: 12px; }
+.chaos-topology { margin-block: 12px; }
+.chaos-topology summary { min-height: 44px; padding-block: 10px; font-weight: 700; cursor: pointer; }
+
+.chaos-map {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 2px solid var(--ink);
+  background: var(--surface);
+}
+
+.chaos-map text { fill: var(--ink); font-size: 16px; font-weight: 700; }
+.chaos-map .chaos-stop { fill: var(--surface); stroke: var(--ink); stroke-width: 3; }
+.chaos-map .chaos-transfer { stroke: var(--muted); stroke-width: 3; stroke-dasharray: 6 6; }
+.chaos-map .chaos-vehicle { fill: var(--ink); stroke: var(--surface); }
+.chaos-map .chaos-vehicle-label { fill: var(--surface); font-size: 12px; }
+.chaos-demo .chaos-lines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding: 0;
+  list-style: none;
+}
+.chaos-demo .chaos-lines li { margin-block: 0; }
+.chaos-lines span { display: inline-block; width: 1.4em; margin-inline-end: .4em; border-top-width: 4px; vertical-align: middle; }
+
+.chaos-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 12px;
+}
+
+.chaos-metrics > div { border: 2px solid var(--ink); padding: 12px; }
+.chaos-metrics dd { margin: 4px 0 0; font-size: 1.25rem; font-weight: 900; }

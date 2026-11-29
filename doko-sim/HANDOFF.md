@@ -51,28 +51,27 @@ Open http://localhost:8000. It must be served over http, because the page loads 
 | `HANDOFF.md` | This file. |
 
 ## The network (`network.json`)
-8 stations, 4 lines, 8 vehicles. Every line has exactly 2 terminal stations and vehicles shuttle A→B→A.
+The downtown sample has 12 stops or interchanges on five lines, with two vehicles on each line. Omonia connects Metro Lines 1 and 2, Monastiraki connects Lines 1 and 3, and Syntagma connects Lines 2 and 3 and Tram T6. Syntagma's tram stop is grouped with the square interchange. Separate surface stops are linked by short walks at Syntagma, Akropoli and Syngrou-Fix.
 
-| Line | Mode | Stations (in order) | Travel | Dwell | Doors | Vehicles |
-|---|---|---|---|---|---|---|
-| M1 | metro | OMO Omonia → SYN Syntagma | 120 s | 20 s | 6 | M1-01, M1-02 |
-| T1 | tram | ZAP Zappeio → FAL Neo Faliro | 200 s | 25 s | 4 | T1-01, T1-02 |
-| P1 | suburban (Προαστιακός) | ANL Ano Liosia → LAR Larissis | 260 s | 30 s | 6 | P1-01, P1-02 |
-| B1 | bus | PAN Panepistimio → VOU Vouli | 150 s | 15 s | 3 | B1-01, B1-02 |
+| Line | Downtown stop order |
+|---|---|
+| Metro 1 | Monastiraki → Omonia |
+| Metro 2 | Omonia → Panepistimio → Syntagma → Akropoli → Syngrou-Fix |
+| Metro 3 | Monastiraki → Syntagma |
+| Tram T6 | Syntagma → Zappeion → Vouliagmenis → Fix |
+| Bus 040 | Syntagma (040) → Makrygianni → Syngrou-Fix (040) |
 
-Shape of the data:
-```js
-station  = { id, name, name_el, mode, x, y, lat, lon, platforms[], lines[] }
-line     = { id, mode, name, color, stations:[A,B], shape:[[x,y]...], travel_s, dwell_s, doors, vehicles:[{id, offset_s}] }
-transfer = { from, to, walk_s, step_free, requires_equipment:[equipmentIds] }
-```
-- `x,y` are schematic map units on a 900×560 canvas. `lat,lon` are approximate and only for future geolocation.
-- `shape` is the track polyline from `stations[0]` to `stations[1]`.
-- A line's cycle is `2 × (travel_s + dwell_s)`. A vehicle's phase is `(t + offset_s) mod cycle`, so positions are deterministic and need no stored state.
-- `requires_equipment` ties a step-free transfer to lifts. If any listed item is in fault, that transfer is not step-free. Routing code should check this. The UI does not do it yet.
+The routes are cropped to central Athens. The 040 shuttle uses the common stops in both directions and omits the southbound-only Filellinon stop. Each vehicle shuttles along its section in both directions with simulated timings, platform assignments, lift states and service disruptions. Stop coordinates are approximate. Walking durations and access conditions are scenario inputs.
+
+Sources: [OASA network map](https://www.oasa.gr/wp-content/uploads/2023/04/Transport-for-Athens_tousrist_pocket_map_%CE%95%CE%9D.pdf), [OASA central connections](https://www.oasa.gr/en/visit-athens/access-to-points-of-interest-in-athens/), [STASY tram stop order](https://www.stasy.gr/en/timetables/tram/), [040 stop list](https://moovitapp.com/index/el/%CE%B4%CE%B7%CE%BC%CF%8C%CF%83%CE%B9%CE%B5%CF%82_%CF%83%CF%85%CE%B3%CE%BA%CE%BF%CE%B9%CE%BD%CF%89%CE%BD%CE%AF%CE%B5%CF%82-line-040-Athens_%CE%91%CE%B8%CE%B7%CE%BD%CE%B1-1822-3764753-199148414-2), and [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) for rail stop coordinates reused from the trip planner.
+
+- `shape` is a schematic polyline that contains every stop's `[x,y]` in order. `lat,lon` locate the stops for geographic maps.
+- `travel_between_s` gives run time on each consecutive segment. When omitted the simulator uses `travel_s` for each segment. Every stop has the line's `dwell_s`.
+- A vehicle's timetable phase is `(t + offset_s) mod cycle`, where the cycle covers both directions and their stops. Position and arrival estimates follow that phase.
+- A transfer's `requires_equipment` lists the lifts that must be working for the modeled walk to be step-free.
 
 ## Sensors and events (`sensors.json`)
-- **Equipment sensors:** 10 items (elevator, escalator, ramp_lift) with state `ok` or `fault`. Metro and suburban stations have an elevator and an escalator, tram stops a platform lift, bus stops nothing.
+- **Equipment sensors:** each of the six metro stations has a sample lift and escalator. These are fictional equipment states.
 - **Station and vehicle state:** a station is `open` or `closed`, a vehicle is `running` or `broken`, each with a free-text reason.
 - **Door sensors:** per door, states `closed`, `open`, `fault`. Doors are open only while the vehicle dwells at a station. A jammed door shows `fault`.
 - **Events** (`event_types`), each with `severity`, `push`, `vibrate` (ms pattern) and a text template:
@@ -131,7 +130,7 @@ The server records every outage with provider timestamps, for four kinds of thin
 
 ## Design decisions to keep (for the rider app)
 - **Tone:** playful and encouraging, never pitying. Errors say what is wrong. Doko is never sad.
-- **Palette:** navy ink `#14213D`, sun yellow `#FFC93C`, teal `#12A594` (good), coral `#D8344A` (problem). Dark mode uses lighter variants. Line colors in the simulator: M1 blue, T1 green, P1 purple, B1 orange.
+- **Palette:** navy ink `#14213D`, sun yellow `#FFC93C`, teal `#12A594` (good), coral `#D8344A` (problem). Dark mode uses lighter variants. The simulator uses green, red and blue for Metro Lines 1, 2 and 3, a dashed purple line for T6, and a dotted orange line for 040.
 - **Type:** Baloo 2 with a rounded system fallback.
 - **Every alert needs at least two channels** (visual and haptic, plus push when allowed). Color is never the only signal: the simulator uses ✓ / ✕ / ⚠ with text.
 - **Mascot variants wanted:** in a bus, in a metro, at an elevator, waving, with a bell, celebrating. The simulator has no mascot yet.

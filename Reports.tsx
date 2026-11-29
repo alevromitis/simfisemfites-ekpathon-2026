@@ -1,13 +1,13 @@
-// Rider reports on the station board: a broken lift or escalator, or a closed station, reported with one tap, and a
+// Rider reports on the station board: a broken lift or escalator, or a closed station, reported from a fixed list, and a
 // "still broken?" answer for reports from others (server: doko-sim/server/reports.js). They sit next to the
 // provider's data, never instead of it, for problems no sensor catches. Fixed choices only, no free text.
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { clockTime } from './alerts'
 import { equipmentLabel, L } from './i18n'
 
 type RiderReport = {
   id: string; kind: 'equipment' | 'closed'; station: string; equipment: string | null; riders: number; confirmed: boolean
-  last_confirmed: number
+  created: number
 }
 
 // A random id for this device, so the server can merge repeat reports and limit new ones. It identifies nobody.
@@ -24,12 +24,11 @@ function deviceId() {
 }
 const device = deviceId()
 
-export function RiderReports({ api, station, stationLabel, equipment, onHelp }: {
+export function RiderReports({ api, station, stationLabel, equipment }: {
   api: string
   station: string
   stationLabel: string
   equipment: { id: string; label: string; ok: boolean }[]
-  onHelp: () => void
 }) {
   const id = useId()
   const [reports, setReports] = useState<RiderReport[] | null>(null)
@@ -37,18 +36,27 @@ export function RiderReports({ api, station, stationLabel, equipment, onHelp }: 
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [refresh, setRefresh] = useState(0)
+  const list = useRef<HTMLUListElement>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
 
   useEffect(() => {
     const controller = new AbortController()
     let timer: number
+    function show(next: RiderReport[] | null) {
+      const row = document.activeElement?.closest<HTMLLIElement>('[data-report]')
+      if (row && list.current?.contains(row) && !next?.some(report => report.id === row.dataset.report)) {
+        heading.current?.focus()
+      }
+      setReports(next)
+    }
     async function load() {
       try {
         const response = await fetch(`${api}/reports?station=${encodeURIComponent(station)}`, { signal: controller.signal, cache: 'no-store' })
         if (!response.ok) throw new Error(String(response.status))
         const body: { active: RiderReport[] } = await response.json()
-        if (!controller.signal.aborted) setReports(body.active)
+        if (!controller.signal.aborted) show(body.active)
       } catch {
-        if (!controller.signal.aborted) setReports(null)
+        if (!controller.signal.aborted) show(null)
       }
       if (!controller.signal.aborted) timer = window.setTimeout(load, 5000)
     }
@@ -82,14 +90,15 @@ export function RiderReports({ api, station, stationLabel, equipment, onHelp }: 
   }
 
   async function send() {
+    if (busy) return
     if (!choice) return setMessage(L('Choose what is wrong first.', 'Διάλεξε πρώτα τι δεν πάει καλά.'))
     const body = choice === 'closed' ? { kind: 'closed', station } : { kind: 'equipment', station, equipment: choice }
     const { status, result } = await post('/reports', body)
     if (status === 200) {
       setChoice('')
       setMessage(result.merged
-        ? L('Another rider had already reported this, so yours counts as a confirmation. Thank you.',
-          'Το είχε ήδη αναφέρει άλλος επιβάτης, οπότε η δική σου μετράει ως επιβεβαίωση. Ευχαριστούμε.')
+        ? L('You updated an existing report. Each device counts once.',
+          'Ενημέρωσες μια υπάρχουσα αναφορά. Κάθε συσκευή μετράει μία φορά.')
         : L('Thank you. Other riders at this station can see your report now.',
           'Ευχαριστούμε. Οι άλλοι επιβάτες αυτού του σταθμού βλέπουν τώρα την αναφορά σου.'))
     } else if (status === 429) {
@@ -101,6 +110,7 @@ export function RiderReports({ api, station, stationLabel, equipment, onHelp }: 
   }
 
   async function vote(report: RiderReport, answer: 'yes' | 'no') {
+    if (busy) return
     const { status, result } = await post('/reports/vote', { id: report.id, vote: answer })
     if (status !== 200) return setMessage(L('Doko could not send your answer. Try again.', 'Το Doko δεν μπόρεσε να στείλει την απάντησή σου. Δοκίμασε ξανά.'))
     setMessage(answer === 'yes'
@@ -113,20 +123,20 @@ export function RiderReports({ api, station, stationLabel, equipment, onHelp }: 
 
   return (
     <div className="rider-reports">
-      <h3>{L('Rider reports', 'Αναφορές επιβατών')}</h3>
+      <h3 ref={heading} tabIndex={-1}>{L('Rider reports', 'Αναφορές επιβατών')}</h3>
       {reports === null ? <p>{L('Rider reports are not available right now.', 'Οι αναφορές επιβατών δεν είναι διαθέσιμες αυτή τη στιγμή.')}</p>
-        : reports.length ? <ul className="data-list">{reports.map(report => (
-          <li key={report.id}>
+        : reports.length ? <ul className="data-list" role="list" ref={list}>{reports.map(report => (
+          <li data-report={report.id} key={report.id}>
             <span className="status status-warning"><b aria-hidden="true">!</b> {report.confirmed
-              ? L('Rider report, confirmed', 'Αναφορά επιβάτη, επιβεβαιωμένη') : L('Rider report, not confirmed', 'Αναφορά επιβάτη, χωρίς επιβεβαίωση')}</span>
+              ? L('Confirmed by riders', 'Επιβεβαιωμένη από επιβάτες') : L('Awaiting rider confirmation', 'Σε αναμονή επιβεβαίωσης από επιβάτες')}</span>
             <b>{what(report)}</b>
-            <span>{L(`${report.riders === 1 ? '1 rider' : `${report.riders} riders`} · last confirmed ${clockTime(report.last_confirmed)}`,
-              `${report.riders === 1 ? '1 επιβάτης' : `${report.riders} επιβάτες`} · τελευταία επιβεβαίωση ${clockTime(report.last_confirmed)}`)}</span>
+            <span>{L(`${report.riders === 1 ? '1 rider' : `${report.riders} riders`} · reported ${clockTime(report.created)}`,
+              `${report.riders === 1 ? '1 επιβάτης' : `${report.riders} επιβάτες`} · αναφέρθηκε ${clockTime(report.created)}`)}</span>
             <span className="link-row">
-              <button className="station-link" disabled={busy} onClick={() => void vote(report, 'yes')} type="button">
+              <button aria-disabled={busy} className="station-link" onClick={() => void vote(report, 'yes')} type="button">
                 {L('Still true', 'Ισχύει ακόμα')}<span className="sr-only">: {what(report)}</span>
               </button>
-              <button className="station-link" disabled={busy} onClick={() => void vote(report, 'no')} type="button">
+              <button aria-disabled={busy} className="station-link" onClick={() => void vote(report, 'no')} type="button">
                 {L('Fixed now', 'Διορθώθηκε')}<span className="sr-only">: {what(report)}</span>
 
               </button>
@@ -142,11 +152,10 @@ export function RiderReports({ api, station, stationLabel, equipment, onHelp }: 
         ))}
         <option value="closed">{L('The station is closed', 'Ο σταθμός είναι κλειστός')}</option>
       </select>
-      <button className="button full" disabled={busy} onClick={() => void send()} type="button">{L('Send report', 'Στείλε αναφορά')}</button>
+      <button aria-disabled={busy} className="button full" onClick={() => void send()} type="button">{L('Send report', 'Στείλε αναφορά')}</button>
       <p role="status" className={message ? 'setting-note' : 'sr-only'}>{message}</p>
-      <p className="setting-note">{L('Other riders see it as a rider report, not as official data. It goes away when two riders say it is fixed, or by itself after a while. Not for emergencies: ',
-        'Οι άλλοι επιβάτες τη βλέπουν ως αναφορά επιβάτη, όχι ως επίσημο στοιχείο. Φεύγει όταν δύο επιβάτες πουν ότι διορθώθηκε, ή μόνη της μετά από λίγο. Δεν είναι για επείγοντα: ')}
-        <button className="inline-link" onClick={onHelp} type="button">{L('how to reach 112 by text', 'πώς επικοινωνείς με το 112 γραπτώς')}</button>.</p>
+      <p className="setting-note">{L('Share station and equipment problems you notice. Reports appear alongside provider updates and are visible to other riders.',
+        'Μοιράσου προβλήματα που παρατηρείς στον σταθμό ή στον εξοπλισμό. Οι άλλοι επιβάτες βλέπουν τις αναφορές δίπλα στις ενημερώσεις του φορέα.')}</p>
     </div>
   )
 }

@@ -1,14 +1,20 @@
 // Trip planning on the network the Doko server publishes (GET /api/v1/network), checked against its live status
 // (GET /api/v1/status). Outside route planners such as Google Maps cannot know that a lift went out a minute ago
-// or that a station closed with only a spoken announcement, so Doko plans on its own small network graph:
+// or that a station closed with only a spoken announcement, so Doko plans on its own network graph:
 // a shortest-path search where closed stations, stopped lines and, for riders who need step-free access,
 // broken lifts remove the parts of the network they affect.
+import { isAthensLine, rideSeconds, runsAt, type AthensLine } from './athens-network'
 import { distance, walkSeconds, type Place } from './geo'
 import { equipmentLabel, L, lineName, reasonText, stationName } from './i18n'
 
-export type NetStation = { id: string; name: string; name_el?: string; mode: string; lat: number; lon: number; lines: string[] }
+// `access_s`: seconds from the street or another line's platform to this station's platform. `live`: the Doko server
+// reports this station's lifts and status.
+export type NetStation = {
+  id: string; name: string; name_el?: string; mode: string; lat: number; lon: number; lines: string[]; access_s?: number; live?: boolean
+}
 export type NetLine = {
-  id: string; mode: string; name: string; color: string; stations: string[]; travel_s: number; dwell_s: number
+  id: string; mode: string; name: string; name_el?: string; color: string; stations: string[]; travel_s: number; dwell_s: number
+  travel_between_s?: number[]
   vehicles: { id: string }[]
 }
 export type NetTransfer = { from: string; to: string; walk_s: number; step_free: boolean; requires_equipment?: string[] }
@@ -21,6 +27,8 @@ export type LiveState = {
   equipmentOut: string[]
   brokenVehicles: { vehicle: string; line: string; reason: string | null }[]
   doorsJammed: { vehicle: string; door: number }[]
+  // When the rider travels (ms since 1970), for service hours. Now if left out.
+  at?: number
 }
 export const normalDay: LiveState = { closed: {}, equipmentOut: [], brokenVehicles: [], doorsJammed: [] }
 
@@ -28,7 +36,8 @@ export type Needs = { stepFree: boolean }
 
 export type Leg =
   | { kind: 'walk'; from: Place; to: Place; seconds: number; meters: number }
-  | { kind: 'ride'; line: string; from: string; to: string; wait: number; seconds: number }
+  // `access`: walking from the street or the last platform to this one, before the wait.
+  | { kind: 'ride'; line: string; from: string; to: string; wait: number; seconds: number; access?: number }
   | { kind: 'transfer'; from: string; to: string; seconds: number }
 
 export type Route = { legs: Leg[]; seconds: number; signature: string }
@@ -79,6 +88,11 @@ export class Planner {
     return this.lifts(station).every(item => !live.equipmentOut.includes(item.id))
   }
 
+  liftStatus(station: string, live: LiveState | null): 'unknown' | 'working' | 'out' {
+    if (!live || !this.station(station)?.live || !this.lifts(station).length) return 'unknown'
+    return this.stepFreeAt(station, live) ? 'working' : 'out'
+  }
+
   nearest(place: { lat: number; lon: number }, count = 4) {
     return this.topology.stations
       .map(station => ({ station, meters: distance(place, station) }))
@@ -90,12 +104,41 @@ export class Planner {
     return line.vehicles.filter(vehicle => !live.brokenVehicles.some(item => item.vehicle === vehicle.id)).length
   }
 
+  // Lines that do not run at the time of travel, by their service hours.
+  notRunning(live: LiveState) {
+    const when = new Date(live.at ?? Date.now())
+    return this.topology.lines.filter((line): line is AthensLine => isAthensLine(line) && !runsAt(line, when))
+  }
+
+  // Seconds between departures, and the ride between two stations, on this line now. Null when nothing runs.
+  private service(line: NetLine, live: LiveState) {
+    const total = line.vehicles.length
+    const working = this.working(line, live)
+    if (isAthensLine(line)) {
+      // The simulator's vehicles stand in for the line's trains: each one that stops stretches the gaps.
+      if (total && !working) return null
+      return { headway: line.headway_s * (total ? total / working : 1), ride: (a: string, b: string) => rideSeconds(line, a, b) ?? 0 }
+    }
+    if (!working) return null
+    // The simulator's own lines shuttle along a short route in both directions.
+    const segments = line.travel_between_s ?? line.stations.slice(1).map(() => line.travel_s)
+    const sum = (values: number[]) => values.reduce((total, value) => total + value, 0)
+    return {
+      headway: 2 * (sum(segments) + segments.length * line.dwell_s) / working,
+      ride: (a: string, b: string) => {
+        const from = line.stations.indexOf(a), to = line.stations.indexOf(b)
+        const routeSegments = segments.slice(Math.min(from, to), Math.max(from, to))
+        return sum(routeSegments) + Math.max(0, routeSegments.length - 1) * line.dwell_s
+      },
+    }
+  }
+
   // A station the rider passes through between street and platform: open and, if needed, step-free.
   private canUse(station: string, live: LiveState, needs: Needs) {
     return !(station in live.closed) && (!needs.stepFree || this.stepFreeAt(station, live))
   }
 
-  private edges(node: string, from: Place, to: Place, live: LiveState, needs: Needs): Edge[] {
+  private edges(node: string, from: Place, to: Place, live: LiveState, needs: Needs, stopped: Set<string>): Edge[] {
     const edges: Edge[] = []
     const walkTo = (start: Place, end: Place, id: string, target: string) => {
       const meters = start.station && start.station === end.station ? 0 : distance(start, end)
@@ -119,27 +162,29 @@ export class Planner {
     if ((to.station === node || nearDestination || distance(station, to) <= maxWalk) && this.canUse(node, live, needs)) {
       walkTo(stationPlace(station), to, 'exit:' + node, 'destination')
     }
+    // Changing lines inside a station uses its lifts too. Staying on the same line never needs a new boarding.
+    const boarding = !needs.stepFree || this.stepFreeAt(node, live)
+    // Getting to the platform, from the street or another line's platform, takes time at big stations.
+    const access = station.access_s ?? 0
     for (const line of this.topology.lines) {
-      const index = line.stations.indexOf(node)
-      if (index < 0) continue
-      const working = this.working(line, live)
-      if (!working) continue
-      // Vehicles shuttle between the two terminals: on average the rider waits half the time between them.
-      const headway = 2 * (line.travel_s + line.dwell_s) / working
+      if (!boarding || !line.stations.includes(node) || stopped.has(line.id)) continue
+      const service = this.service(line, live)
+      if (!service) continue
+      // On average the rider waits half the time between departures.
+      const wait = service.headway / 2
       for (const next of line.stations) {
         if (next === node || next in live.closed) continue
-        const wait = headway / 2
-        const ride = line.travel_s * Math.abs(line.stations.indexOf(next) - index)
+        const ride = service.ride(node, next)
         edges.push({
-          id: `ride:${line.id}:${node}>${next}`, to: next, seconds: wait + ride,
-          leg: { kind: 'ride', line: line.id, from: node, to: next, wait, seconds: ride },
+          id: `ride:${line.id}:${node}>${next}`, to: next, seconds: access + wait + ride,
+          leg: { kind: 'ride', line: line.id, from: node, to: next, wait, seconds: ride, ...(access ? { access } : {}) },
         })
       }
     }
     for (const transfer of this.topology.transfers) {
       const other = transfer.from === node ? transfer.to : transfer.to === node ? transfer.from : null
       if (!other || other in live.closed) continue
-      if (needs.stepFree && (!transfer.step_free
+      if (needs.stepFree && (!boarding || !this.stepFreeAt(other, live) || !transfer.step_free
         || (transfer.requires_equipment ?? []).some(id => live.equipmentOut.includes(id)))) continue
       edges.push({
         id: `transfer:${node}>${other}`, to: other, seconds: transfer.walk_s,
@@ -151,6 +196,7 @@ export class Planner {
 
   // Dijkstra over origin, stations and destination. `banned` edges are left out, to find other options.
   route(from: Place, to: Place, live: LiveState, needs: Needs, banned = new Set<string>()): Route | null {
+    const stopped = new Set(this.notRunning(live).map(line => line.id))
     const best = new Map<string, number>([['origin', 0]])
     const previous = new Map<string, { node: string; edge: Edge }>()
     const done = new Set<string>()
@@ -162,8 +208,8 @@ export class Planner {
       if (node === null) return null
       if (node === 'destination') break
       done.add(node)
-      for (const edge of this.edges(node, from, to, live, needs)) {
-        if (banned.has(edge.id)) continue
+      for (const edge of this.edges(node, from, to, live, needs, stopped)) {
+        if (banned.has(edge.id) || edge.leg.kind === 'ride' && banned.has('line:' + edge.leg.line)) continue
         const seconds = best.get(node)! + edge.seconds
         if (seconds < (best.get(edge.to) ?? Infinity)) {
           best.set(edge.to, seconds)
@@ -181,25 +227,45 @@ export class Planner {
     return { legs, seconds: best.get('destination')!, signature: edges.map(edge => edge.id).join(' ') }
   }
 
-  // Up to `count` different routes, fastest first: the best route, then the best route without each of its parts.
+  // Look for alternatives without each step or each transit line in the fastest route.
   options(from: Place, to: Place, live: LiveState, needs: Needs, count = 3): Route[] {
     const first = this.route(from, to, live, needs)
     if (!first) return []
     const found = new Map([[first.signature, first]])
-    for (const id of first.signature.split(' ')) {
+    const exclusions = new Set(first.signature.split(' '))
+    for (const leg of first.legs) {
+      if (leg.kind === 'ride') exclusions.add('line:' + leg.line)
+    }
+    for (const id of exclusions) {
       const other = this.route(from, to, live, needs, new Set([id]))
       if (other && !found.has(other.signature)) found.set(other.signature, other)
     }
-    // Leave out detours that take far longer than the best route: they are not real choices.
+    // Leave out detours that take far longer than the best route, and ones no rider would take: getting off and
+    // back on the same line, or walking to a stop only to walk on to another.
     const limit = Math.max(first.seconds * 2, first.seconds + 20 * 60)
-    return [...found.values()].filter(route => route.seconds <= limit).sort((a, b) => a.seconds - b.seconds).slice(0, count)
+    const sensible = (route: Route) => route.legs.every((leg, index) => {
+      const before = route.legs[index - 1]
+      const after = route.legs[index + 1]
+      if (leg.kind === 'ride' && before?.kind === 'ride') {
+        if (before.line === leg.line) return false
+        // The airport branch serves the same stops along the city section of Metro Line 3.
+        const shared = this.line('M3')?.stations ?? []
+        if (before.line === 'M3' && leg.line === 'M3A' && shared.includes(before.from)
+          || before.line === 'M3A' && leg.line === 'M3' && shared.includes(leg.to)) return false
+      }
+      return leg.kind !== 'transfer' || (before?.kind === 'ride' && after?.kind === 'ride')
+    })
+    return [...found.values()].filter(route => route.seconds <= limit && (route === first || sensible(route))).sort((a, b) => a.seconds - b.seconds).slice(0, count)
   }
 
   // Stations where the rider goes between street and platform, and transfers they walk.
   private touches(route: Route) {
     const entries: string[] = []
     const stops: string[] = []
+    const changes: string[] = []
     route.legs.forEach((leg, index) => {
+      if (leg.kind === 'ride' && route.legs[index - 1]?.kind === 'ride') changes.push(leg.from)
+      if (leg.kind === 'transfer') changes.push(leg.from, leg.to)
       if (leg.kind === 'walk') {
         // A walk into the network ends on a platform, and one out of it starts on one. A walk from start to
         // finish never goes down to a platform.
@@ -209,13 +275,17 @@ export class Planner {
         stops.push(leg.from, leg.to)
       }
     })
-    return { entries: [...new Set(entries)], stops: [...new Set([...entries, ...stops])] }
+    return { entries: [...new Set(entries)], stops: [...new Set([...entries, ...stops])], changes: [...new Set(changes)] }
+  }
+
+  liveStops(route: Route) {
+    return this.touches(route).stops.filter(id => this.station(id)?.live)
   }
 
   // What on this route is affected now, worded for a rider who will not hear the station's announcements.
   issues(route: Route, live: LiveState, needs: Needs): Issue[] {
     const issues: Issue[] = []
-    const { entries, stops } = this.touches(route)
+    const { entries, stops, changes } = this.touches(route)
     for (const station of stops) {
       if (station in live.closed) {
         const reason = reasonText(live.closed[station])
@@ -241,6 +311,16 @@ export class Planner {
         })
       }
     }
+    for (const station of changes) {
+      if (station in live.closed || entries.includes(station)) continue
+      for (const item of this.lifts(station).filter(item => live.equipmentOut.includes(item.id))) {
+        issues.push({
+          key: 'equipment:' + item.id, severity: needs.stepFree ? 'blocks' : 'warn', station,
+          text: L(`${item.label} at ${this.name(station)} is out of service, so changing lines there is not step-free.`,
+            `${this.name(station)}: ${equipmentLabel(item.label)} εκτός λειτουργίας, οπότε η αλλαγή γραμμής εκεί δεν είναι χωρίς σκαλιά.`),
+        })
+      }
+    }
     for (const leg of route.legs) {
       if (leg.kind === 'transfer') {
         const transfer = this.topology.transfers.find(item =>
@@ -262,7 +342,10 @@ export class Planner {
       if (leg.kind === 'ride') {
         const line = this.line(leg.line)
         if (!line) continue
-        const broken = live.brokenVehicles.filter(item => item.line === line.id)
+        // On Athens lines, the simulator line that stands in for it reports the breakdowns.
+        const reports = isAthensLine(line) ? line.sim_line : line.id
+        const broken = reports ? live.brokenVehicles.filter(item => item.line === reports
+          && line.vehicles.some(vehicle => vehicle.id === item.vehicle)) : []
         if (broken.length && broken.length >= line.vehicles.length) {
           issues.push({
             key: 'line:' + line.id, severity: 'blocks',
@@ -272,7 +355,12 @@ export class Planner {
         } else if (broken.length) {
           issues.push({
             key: 'line:' + line.id, severity: 'warn',
-            text: L(`${line.name} is delayed: ${broken.map(item => `${item.vehicle} has stopped${item.reason ? ` (${item.reason})` : ''}`).join(', ')}.`,
+            text: isAthensLine(line) ? L(
+              `${line.name} is delayed: ${broken.length === 1 ? 'a train has' : `${broken.length} trains have`} stopped${
+                reasons(broken, false)}. Expect longer waits.`,
+              `${lineName(line)}: καθυστερήσεις, ${broken.length === 1 ? 'ένας συρμός έχει' : `${broken.length} συρμοί έχουν`} σταματήσει${
+                reasons(broken, true)}. Υπολόγισε μεγαλύτερη αναμονή.`)
+            : L(`${line.name} is delayed: ${broken.map(item => `${item.vehicle} has stopped${item.reason ? ` (${item.reason})` : ''}`).join(', ')}.`,
               `${lineName(line)}: καθυστερήσεις, ${broken.map(item => `το ${item.vehicle} έχει σταματήσει${item.reason
                 ? ` (${reasonText(item.reason)})` : ''}`).join(', ')}.`),
           })
@@ -281,7 +369,10 @@ export class Planner {
         if (doors.length) {
           issues.push({
             key: 'doors:' + line.id, severity: 'warn',
-            text: L(`On ${line.name}: ${doors.map(item => `door ${item.door} of ${item.vehicle}`).join(', ')} ${doors.length > 1 ? 'are' : 'is'} jammed. Use another door.`,
+            text: isAthensLine(line) ? L(
+              `On ${line.name}: ${doors.length > 1 ? 'some trains have a jammed door' : `door ${doors[0].door} of one train is jammed`}. Use another door.`,
+              `${lineName(line)}: ${doors.length > 1 ? 'κάποιοι συρμοί έχουν κολλημένη πόρτα' : `έχει κολλήσει η πόρτα ${doors[0].door} ενός συρμού`}. Χρησιμοποίησε άλλη πόρτα.`)
+            : L(`On ${line.name}: ${doors.map(item => `door ${item.door} of ${item.vehicle}`).join(', ')} ${doors.length > 1 ? 'are' : 'is'} jammed. Use another door.`,
               `${lineName(line)}: ${doors.length > 1 ? 'έχουν κολλήσει οι πόρτες' : 'έχει κολλήσει η πόρτα'} ${doors.map(item =>
                 `${item.door} του ${item.vehicle}`).join(', ')}. Χρησιμοποίησε άλλη πόρτα.`),
 
@@ -291,6 +382,12 @@ export class Planner {
     }
     return [...new Map(issues.map(issue => [issue.key, issue])).values()]
   }
+}
+
+// The simulator's reasons for stopped vehicles, in brackets.
+function reasons(broken: { reason: string | null }[], greek: boolean) {
+  const list = [...new Set(broken.map(item => item.reason).filter((reason): reason is string => !!reason))]
+  return list.length ? ` (${list.map(reason => greek ? reasonText(reason) : reason).join(', ')})` : ''
 }
 
 export type TripPlan = {
@@ -304,9 +401,11 @@ export type TripPlan = {
 }
 
 export function planTrip(planner: Planner, from: Place, to: Place, live: LiveState, needs: Needs): TripPlan {
-  const usual = planner.route(from, to, normalDay, needs)
-  const options = planner.options(from, to, live, needs).map(route => ({ route, issues: planner.issues(route, live, needs) }))
-  return { from, to, needs, options, usual, usualIssues: usual ? planner.issues(usual, live, needs) : [] }
+  // The usual route is planned for the same time of day, so a line that has stopped for the night is not 'usual'.
+  const current = { ...live, at: live.at ?? Date.now() }
+  const usual = planner.route(from, to, { ...normalDay, at: current.at }, needs)
+  const options = planner.options(from, to, current, needs).map(route => ({ route, issues: planner.issues(route, current, needs) }))
+  return { from, to, needs, options, usual, usualIssues: usual ? planner.issues(usual, current, needs) : [] }
 }
 
 // Combine the server's status with faults a presenter adds for a demonstration.

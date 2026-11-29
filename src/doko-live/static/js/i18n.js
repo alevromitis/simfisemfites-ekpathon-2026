@@ -222,7 +222,7 @@ const el = {
   crowdYes: 'Ναι, ισχύει ακόμα', crowdNo: 'Όχι, λειτουργεί πια',
   crowdFor: 'για: {what}, σταθμός «{station}»',
   crowdReport: 'Ανάφερε πρόβλημα εδώ',
-  crowdReportHint: 'Οι άλλοι επιβάτες το βλέπουν ως αναφορά επιβάτη, όχι ως στοιχείο της ΣΤΑΣΥ. Δεν είναι για επείγοντα: σε κίνδυνο, επικοινώνησε με το 112 με κλήση ή SMS (γράψε τι έγινε, πού, πότε και αν υπάρχουν τραυματίες).',
+  crowdReportHint: 'Οι αναφορές εμφανίζονται δίπλα στις ενημερώσεις της ΣΤΑΣΥ και είναι ορατές στους άλλους επιβάτες.',
   crowdSent: 'Ευχαριστώ! Η αναφορά σου φαίνεται τώρα σε όλους.',
   crowdAgreed: 'Κάποιος το είχε ήδη αναφέρει, οπότε η δική σου μετράει ως επιβεβαίωση.',
   crowdVotedYes: 'Ευχαριστώ, μετράει ως επιβεβαίωση.',
@@ -246,7 +246,7 @@ const el = {
   sensorLabel: 'Αισθητήρες:',
   liftSince: 'από τις {time}',
   crowdHow_s: 'Αναφορές επιβατών: ό,τι δεν πιάνει ένας αισθητήρας, π.χ. κλειστός σταθμός, το αναφέρει ένας επιβάτης με ένα πάτημα. Τις δείχνω δίπλα στις ενδείξεις των αισθητήρων, ποτέ στη θέση τους. Μια αναφορά σβήνει όταν δύο επιβάτες πουν ότι λειτουργεί, ή μόνη της μετά από 3 ώρες (1 ώρα για κλειστό σταθμό).',
-  crowdReportHint_s: 'Οι άλλοι επιβάτες το βλέπουν ως αναφορά επιβάτη, όχι ως ένδειξη αισθητήρα. Δεν είναι για επείγοντα: σε κίνδυνο, επικοινώνησε με το 112 με κλήση ή SMS (γράψε τι έγινε, πού, πότε και αν υπάρχουν τραυματίες).',
+  crowdReportHint_s: 'Οι αναφορές εμφανίζονται δίπλα στις ενδείξεις των αισθητήρων και είναι ορατές στους άλλους επιβάτες.',
   crowdSummaryLine_s: ({ n }) => `Αναφορές επιβατών τώρα: ${n}. Δεν είναι ενδείξεις αισθητήρων.`,
 
   // virtual sensors (demo)
@@ -447,8 +447,6 @@ const el = {
   helpLimitData: 'Τα στοιχεία είναι τόσο σωστά όσο οι πηγές τους (ΟΑΣΑ, ΣΤΑΣΥ). Κάθε σελίδα με ζωντανά στοιχεία γράφει πότε ενημερώθηκε.',
   helpLimitData_s: 'Αυτή είναι επίδειξη: οι αισθητήρες είναι υποθετικοί και προσομοιώνονται. Δεν υπάρχουν σήμερα στα μέσα μεταφοράς της Αθήνας.',
   helpLimitOpen: 'Για να σε ειδοποιήσει την ώρα του ταξιδιού, κράτα τη σελίδα ανοιχτή και την οθόνη αναμμένη, ή ενεργοποίησε τις ειδοποιήσεις συστήματος στις ρυθμίσεις.',
-  helpLimit112: 'Το Doko δεν είναι υπηρεσία έκτακτης ανάγκης. Σε κίνδυνο, επικοινώνησε με το 112: με κλήση, με SMS ή MMS, με email στο contact@112.gov.gr ή από την εφαρμογή gov.gr. Στο μήνυμα γράψε τι έγινε, πού, πότε και αν υπάρχουν τραυματίες.',
-  helpLimit112Src: 'Πηγή: Γενική Γραμματεία Πολιτικής Προστασίας, «112: Πότε και πώς καλώ» (Οκτώβριος 2024).',
   helpYoursTitle: 'Φτιαγμένο για σένα',
   helpYours: 'Άλλαξε γλώσσα, μέγεθος κειμένου, αντίθεση, κίνηση, αναλαμπή και δόνηση. Οι επιλογές σου μένουν μόνο σε αυτή τη συσκευή. Η σελίδα «Doko Μετρό», που δουλεύει χωρίς σύνδεση, κρατά τη γλώσσα, το μέγεθος κειμένου και την κίνηση που διαλέγεις εδώ.',
 };
@@ -660,7 +658,7 @@ const en = {
   crowdYes: 'Yes, still', crowdNo: 'No, works now',
   crowdFor: 'for: {what}, “{station}”',
   crowdReport: 'Report a problem here',
-  crowdReportHint: 'Other riders see it as a rider report, not as STASY data. Not for emergencies: if you are in danger, contact 112 by call or SMS (say what happened, where, when, and whether anyone is hurt).',
+  crowdReportHint: 'Reports appear alongside STASY updates and are visible to other riders.',
   crowdSent: 'Thanks! Everyone can see your report now.',
   crowdAgreed: 'Someone had already reported this, so yours counts as a confirmation.',
   crowdVotedYes: 'Thanks, that counts as a confirmation.',
@@ -683,7 +681,7 @@ const en = {
   sensorLabel: 'Sensors:',
   liftSince: 'since {time}',
   crowdHow_s: 'Rider reports: anything a sensor cannot catch, such as a closed station, a rider reports with one tap. Doko shows them next to the sensor readings, never instead of them. A report goes away when two riders say it works, or by itself after 3 hours (1 hour for a closed station).',
-  crowdReportHint_s: 'Other riders see it as a rider report, not as a sensor reading. Not for emergencies: if you are in danger, contact 112 by call or SMS (say what happened, where, when, and whether anyone is hurt).',
+  crowdReportHint_s: 'Reports appear alongside sensor readings and are visible to other riders.',
   crowdSummaryLine_s: ({ n }) => `Rider reports now: ${n}. They are not sensor readings.`,
 
   sensorsTitle: 'Virtual sensors',
@@ -875,8 +873,6 @@ const en = {
   helpLimitData: 'The data is only as right as its sources (ΟΑΣΑ, STASY). Every page with live data says when it was updated.',
   helpLimitData_s: 'This is a demo: the sensors are hypothetical and simulated. Athens transport does not have them today.',
   helpLimitOpen: 'To alert you during a trip, keep the page open and the screen on, or turn on system notifications in Settings.',
-  helpLimit112: 'Doko is not an emergency service. If you are in danger, contact 112: by call, by SMS or MMS, by email to contact@112.gov.gr, or from the gov.gr app. In a message, say what happened, where, when, and whether anyone is hurt.',
-  helpLimit112Src: 'Source: Greek General Secretariat for Civil Protection, “112: when and how to call” (October 2024).',
   helpYoursTitle: 'Made to fit you',
   helpYours: 'Change the language, text size, contrast, motion, flash and vibration. Your choices stay on this device only. The offline “Doko Metro” page keeps the language, text size and motion you choose here.',
 };

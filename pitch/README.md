@@ -55,7 +55,7 @@ These come from the mandatory Friday workshop "Αναπηρία και Προσ�
 |---|---|---|
 | 1. Which specific barrier do you remove? By universal design or by accommodation? Think of **all** possible users. | Transit information that comes only by sound. Deaf and hard-of-hearing riders come first, lift users second, then hearing riders in noise. The sensors give universal design at the source, and the app is the assistive layer for each rider. | Ready |
 | 2. What already exists, and how was it evaluated? | [docs/doko-research.md](../docs/doko-research.md) covers this. STASY's sign-language guide is a set of FAQ videos with no live data. STASY's lift page sends no alerts. Bus countdowns already exist in the ΟΑΣΑ app, so the gap is the information given only by sound. | Competitors listed, but no evaluations cited |
-| 3. Is the chain unbroken? Can the rider act alone from start to end, following the 7 principles, "even in the instructions for use"? | The chain above covers the trip itself. | **Gap:** the app has no how-to page, only the test alert in Settings. **Gap:** the rider-report hint says "contact 112" but doesn't say how a deaf rider reaches 112 without a voice call. Check this and name the text route, or reword the hint. |
+| 3. Is the chain unbroken? Can the rider act alone from start to end, following the 7 principles, "even in the instructions for use"? | The Help page explains how to use the station board, test alerts, read offline estimates and report station problems. | Verify the full trip with deaf and hard-of-hearing riders. |
 | 4. Did you work with users at every stage? "Nothing about us without us" (representatives and organisations). | Not yet. | **Biggest gap:** we have no testimony from, and no test with, a deaf rider. [docs/doko-research.md](../docs/doko-research.md) already calls this the weakest part of the case. It is also slide 2's best material. |
 
 Her slide 22 names other traps to avoid:
@@ -76,7 +76,7 @@ Her slide 22 names other traps to avoid:
 - "Does this already exist?" Name the closest competitors and say why we differ.
 - "Did you test with real users? Who from the Deaf community did you work with?" Checklist question 4 above.
 - "Is this universal design or a reasonable accommodation?" Both. The sensors make the transport system itself put its information out as text, which is universal design. The app is each rider's own assistive layer, which her +1 principle allows: universal design doesn't exclude assistive devices.
-- "Is the chain unbroken? What about emergencies?" Have the 112 answer from checklist question 3 ready.
+- "Where does the information come from?" The demo uses simulated provider data for arrivals, announcements and equipment status. Riders can report a broken lift or escalator or a station closure, and other riders can confirm or clear it.
 - "What happens when the AI is wrong?"
 - "Who pays, and why would they?"
 - "How is the deck itself accessible?"

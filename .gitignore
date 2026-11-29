@@ -25,6 +25,7 @@ build/
 
 # Doko server runtime state (rewritten every 5 s while the server runs)
 doko-sim/server/data.json
+doko-sim/server/data.json.push.json*
 
 # Mobile
 *.apk

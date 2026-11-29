@@ -24,18 +24,31 @@ Everything we know about ΕΚΠΑthon 2026 from primary sources, as of Fri 27/11
 
 ## Judges (8)
 
-| Judge | Area (site) | What we know |
-|---|---|---|
-| Γιώργος Κουρουπέτρογλου | Digital accessibility | ΕΚΠΑ Speech and Accessibility Lab. Co-author of the ATHENA and mATHENA catalogs, so he knows every existing assistive app. Don't pitch something already in them. |
-| Βιβή Ρήγα | Digital accessibility | Probably P. Riga, co-author of the mATHENA paper with Κουρουπέτρογλου and Πίνο (unconfirmed). |
-| Στέλιος Κυμπουρόπουλος | Accessibility | Psychiatrist, wheelchair user, MEP 2019–2024. Reported in 2026 as the new President of the National Accessibility Authority (one news source plus a Government Gazette notice). |
-| Νίκη Χατζηχαλεπλή | Accessibility | Nothing found online. |
-| Γιάννης Βίτσος | Accessibility | Nothing found online. |
-| Δημήτρης Σηφάκης | Accessibility | Nothing found online. |
-| Χρήστος Ντόκος | Entrepreneurship | Nothing found online. |
-| Ιωάννης Πετρόπουλος | Entrepreneurship | Nothing found online. |
+Roles below come from the organisers' "Meet our Judges" post on 25/11 ([DIT Coding Club, Instagram](https://www.instagram.com/p/DgK8RryiGCs/)), which replaces the "nothing found" entries from the website. Areas are the post's labels.
 
-Six of the eight judge on accessibility and two on business. Expect questions on "does this already exist?", "did you ask real users?", "who pays?" and "what happens when the AI is wrong?".
+| Judge | Area | Role (post) | What else we know |
+|---|---|---|---|
+| Γιώργος Κουρουπέτρογλου | Digital accessibility | Professor of Informatics, ΕΚΠΑ | ΕΚΠΑ Speech and Accessibility Lab. Co-author of the ATHENA and mATHENA catalogs, so he knows every existing assistive app. Don't pitch something already in them. |
+| Βιβή Ρήγα | Digital accessibility | PhD in Informatics, staff of the ΕΚΠΑ Accessibility Unit (ΜοΠρο) | Same unit as mentor Βελισσαροπούλου, whose workshop set the accessibility checklist. Expect WCAG-level questions. Possibly the P. Riga of the mATHENA paper (still unconfirmed). |
+| Στέλιος Κυμπουρόπουλος | Accessibility | President of the National Accessibility Authority (now confirmed) | Psychiatrist, wheelchair user, MEP 2019–2024. The lift-fault alerts and the trip planner speak directly to him. |
+| Δημήτρης Σηφάκης | Accessibility | President of the Panhellenic Association of the Blind (ΠΣΤ) / disability community | An older ESAMEA document lists him as ΠΣΤ General Secretary, so he may have moved up since. In May 2026 the ΠΣΤ campaigned on banking access for blind people. |
+| Γιάννης Βίτσος | Accessibility | Journalist, activist and content creator on LGBTQ+ and disability issues | Blind (pictured with a white cane on the card) and queer. Interned at ERT News's "Προσβασιμότητα" section. Speaks publicly against clichés about disability ("inspiring", "mental strength"). [Upfront](https://upfront.gr/speaker/432157335743/), [SNFCC workshop](https://www.snfcc.org/event/dialyontas-mythoys-gyro-apo-tin-tyflotita-viomatiko-ergastirio-me-stocho-tin-exoikeiosi-gyro-apo-tin-optiki-anapiria/), [reader.gr interview](https://www.reader.gr/video/giannis-bitsos-ta-tyfla-atoma-eroteyomaste-me-ta-matia-tis-psyhis-ayta-einai-mpoyrdes/615588) |
+| Νίκη Χατζηχαλεπλή | Accessibility | Director of a secondary-level special education school (ΣΜΕΑΕ) | Nothing else found. Knows teenagers with disabilities and how they get to school. |
+| Χρήστος Ντόκος | Entrepreneurship | Director, Marketing Communications @ **Evenly** (the accessibility sponsor) | Nothing else found. Evenly sells live captions and Dialog; position Doko as complementary, not competing. |
+| Ιωάννης Πετρόπουλος | Entrepreneurship | Applied AI Research Scholar @ Job Machine | Nothing found on him or on "Job Machine". |
+
+Six of the eight judge on accessibility and two on business. **At least two accessibility judges are blind (Βίτσος, Σηφάκης) and one is a wheelchair user (Κυμπουρόπουλος).** Expect questions on "does this already exist?", "did you ask real users?", "who pays?" and "what happens when the data is wrong?".
+
+### What this panel means for the Doko pitch and demo
+
+- **Make the demo work without sight.** Two judges will not see the screen. Narrate every visual moment of the demo out loud ("a red banner and a vibration: the lift at Σύνταγμα is out"), the way an audio description would, and don't rely on the slide or the clip to carry it. If the demo is a recording, put the narration in its audio and add captions for the deaf-first story.
+- **Answer "and blind riders?" before it's asked.** Doko is built for deaf and hard-of-hearing riders, but the same alerts are real text: a screen reader reads the Greek announcement (verified with Orca + Firefox, see [doko-frontend-comparison.md](doko-frontend-comparison.md#platform-coverage)). Say what is tested and what isn't (JAWS, NVDA, VoiceOver and TalkBack are still open). Don't overclaim in front of the ΠΣΤ president.
+- **Lead the lift story with Κυμπουρόπουλος in mind.** The trip planner warning that a lift fault breaks a step-free route, and suggesting an alternative, is the clearest "accessible chain" moment. The National Accessibility Authority cares about the whole chain, not one app screen.
+- **Respect, not inspiration.** Βίτσος writes against "inspiring" framings of disability. Keep the pitch on rights and independence, avoid "suffer from", "despite their disability" or pity imagery, and use "κωφοί και βαρήκοοι" / "άτομα με αναπηρία".
+- **Students.** Χατζηχαλεπλή runs a special-education secondary school, and the site frames the challenge around students. Use a student commuting to DIT (stop 200099) as the persona.
+- **Evenly is in the room twice** (Ντόκος as judge, Αποστολίδης as mentor). Say Doko covers the journey between places, where Evenly's captions at a counter or event don't reach, and that the two could work together.
+- **AI question.** Πετρόπουλος works in applied AI. Doko uses no AI: alerts come from simulated sensors and rider reports. Say so plainly and explain how bad data is handled (rider reports sit alongside the sensor data).
+- **Name coincidence.** The app is "Doko" and a judge is Mr Ντόκος. It's harmless, but be ready for it; don't make a joke of it unless he does.
 
 ## Mentors (16) and who to book
 

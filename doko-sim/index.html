@@ -16,7 +16,7 @@ aside{display:grid;gap:12px}
 section{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:12px}
 h2{margin:0 0 8px;font-size:16px}
 button,select{font:inherit;color:var(--ink);background:var(--bg);border:2px solid var(--line);border-radius:10px;padding:3px 10px;cursor:pointer}
-button:hover{border-color:var(--ink)}button[aria-pressed=true]{background:var(--sun);color:#14213D;border-color:#14213D}
+button:hover{border-color:var(--ink)}button[aria-pressed=true],button[data-broken=true]{background:var(--sun);color:#14213D;border-color:#14213D}
 :focus-visible{outline:3px solid var(--sun);outline-offset:2px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0}.row b{min-width:62px}
 .tag{border-radius:6px;padding:0 6px;color:#fff;font-weight:700;font-size:13px}
@@ -24,22 +24,25 @@ button:hover{border-color:var(--ink)}button[aria-pressed=true]{background:var(--
 #log{max-height:260px;overflow:auto;margin:0;padding:0;list-style:none;font-size:14px}
 #log li{padding:4px 0;border-bottom:1px solid var(--line)}#log small{color:var(--muted);display:block}
 .door{width:30px;padding:0;font-size:13px}.door[data-s=fault]{border-color:var(--bad);color:var(--bad);font-weight:700}
-.stn{cursor:pointer}.stn:focus-visible circle.hit{stroke:var(--sun);stroke-width:4}
+.stn{cursor:pointer}
+.vehicle-marker{pointer-events:none}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
-<header><h1>Doko <span>network sim</span></h1><p>A perfect virtual network: 8 stations, 4 lines, live sensors.</p></header>
+<header><h1>Doko <span>network sim</span></h1><p>Central Athens: Metro Lines 1, 2 and 3, Tram T6 and Bus 040. Arrivals and faults are simulated.</p></header>
 <main>
 <svg id="map" viewBox="0 0 900 560" role="img" aria-label="Map of the virtual network with moving vehicles"></svg>
 <aside>
  <section><h2>Time</h2><div class="row">
-  <button id="play" aria-pressed="true">Running</button>
+  <button id="play" aria-pressed="true">Run simulation</button>
   <label>Speed <select id="spd"><option>1</option><option selected>5</option><option>20</option><option>60</option></select>×</label>
   <label><input type="checkbox" id="chaos"> Random faults</label></div>
-  <div class="row">Clock <b id="clock">00:00</b></div></section>
- <section><h2 id="sh">Station</h2><p id="sh2" style="margin:0 0 6px;color:var(--muted)">Click a station on the map.</p>
+  <div class="row"><span id="run-state">Running</span> · Clock <b id="clock">00:00</b></div></section>
+ <section><h2 id="sh">Station</h2>
+  <label>Choose a station <select id="station"><option value="">Select a station</option></select></label>
+  <p id="sh2" style="margin:0 0 6px;color:var(--muted)">Choose a station from the list or the map.</p>
   <div id="eta"></div><div id="msgs"></div><div id="eq"></div></section>
  <section><h2>Vehicles <small style="font-weight:500;color:var(--muted)">(Break/Fix stops the vehicle; click a door to jam it)</small></h2><div id="veh"></div></section>
- <section><h2>Event feed</h2><ul id="log" aria-live="polite"></ul></section>
+ <section><h2>Event feed</h2><ul id="log" role="list" aria-live="polite"></ul></section>
 </aside></main>
 <script src="sim.js"></script>
 <script>
@@ -47,31 +50,52 @@ const $=id=>document.getElementById(id), NS='http://www.w3.org/2000/svg';
 const el=(t,a={},p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p&&p.appendChild(e);return e};
 const fmt=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(Math.floor(s%60)).padStart(2,'0');
 const ICON={metro:'M',tram:'T',suburban:'P',bus:'B'};
-let board={},sim,sel=null,running=true,vg={},sg={},net;
+const motion=matchMedia('(prefers-reduced-motion:reduce)');
+let board={},sim,sel=null,running=!motion.matches,vg={},sg={},net;
 Promise.all([fetch('network.json').then(r=>r.json()),fetch('sensors.json').then(r=>r.json())]).then(([n,s])=>{net=n;sim=new DokoSim(n,s);build();sim.on(onEvent);requestAnimationFrame(loop)})
 .catch(()=>{document.body.insertAdjacentHTML('beforeend','<p style="padding:20px">Could not load the JSON. Serve this folder with <code>python3 -m http.server 8000</code> and open http://localhost:8000</p>')});
 
 function build(){
   const m=$('map');
   net.transfers.forEach(t=>{const a=sim.st[t.from],b=sim.st[t.to];el('line',{x1:a.x,y1:a.y,x2:b.x,y2:b.y,stroke:'var(--muted)','stroke-width':2,'stroke-dasharray':'3 6'},m)});
-  net.lines.forEach(l=>{el('polyline',{points:l.shape.join(' '),fill:'none',stroke:l.color,'stroke-width':l.mode==='bus'?5:9,'stroke-linecap':'round','stroke-linejoin':'round','stroke-dasharray':l.mode==='bus'?'1 9':l.mode==='suburban'?'18 6':'none'},m);
-    const s=net.stations.find(x=>x.id===l.stations[0]);el('text',{x:s.x+(s.x<200?-2:0),y:s.y+(l.mode==='bus'?-26:34),fill:l.color,'font-weight':700,'font-size':14},m).textContent=l.name});
-  net.stations.forEach(s=>{const g=el('g',{class:'stn',tabindex:0,role:'button','aria-label':s.name+' station'},m);
+  net.lines.forEach((l,i)=>{el('polyline',{points:l.shape.join(' '),fill:'none',stroke:l.color,'stroke-width':'8','stroke-linecap':'round','stroke-linejoin':'round','stroke-dasharray':l.mode==='bus'?'3 10':l.mode==='tram'?'13 6':'none'},m);
+    const x=412+i*91;el('line',{x1:x,x2:x+21,y1:45,y2:45,stroke:l.color,'stroke-width':5},m);el('text',{x:x+28,y:50,fill:'var(--ink)','font-weight':700,'font-size':15},m).textContent=l.id});
+  net.stations.forEach(s=>{
+    $('station').add(new Option(s.name,s.id));
+    const g=el('g',{class:'stn','data-station':s.id},m);
     el('circle',{class:'hit',cx:s.x,cy:s.y,r:16,fill:'var(--card)',stroke:'var(--ink)','stroke-width':3},g);
     const t=el('text',{x:s.x,y:s.y+5,'text-anchor':'middle','font-size':14,'font-weight':700,fill:'var(--ink)'},g);t.textContent=ICON[s.mode];
-    const n=el('text',{x:s.x+22,y:s.y-8,'font-size':15,'font-weight':700,fill:'var(--ink)'},g);n.textContent=s.name+'  '+s.name_el;
+    const n=el('text',{x:s.x+s.label_dx,y:s.y+s.label_dy,'text-anchor':s.label_anchor,'font-size':16,'font-weight':700,fill:'var(--ink)'},g);n.textContent=s.name;
     const w=el('text',{x:s.x-4,y:s.y-20,'font-size':20,'font-weight':700,fill:'var(--bad)','text-anchor':'end'},g);
-    g.onclick=()=>pick(s.id);g.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick(s.id)}};sg[s.id]={g,w}});
-  sim.veh.forEach(v=>{const g=el('g',{},m);el('rect',{x:-17,y:-11,width:34,height:22,rx:8,fill:v.line.color,stroke:'#14213D','stroke-width':2.5},g);
-    el('text',{y:5,'text-anchor':'middle','font-size':12,'font-weight':700,fill:'#fff'},g).textContent=v.id.replace(/^\w+-/,'')+ICON[v.line.mode];
+    g.onclick=()=>pick(s.id);sg[s.id]={g,w}});
+  sim.veh.forEach(v=>{const g=el('g',{class:'vehicle-marker'},m);el('rect',{x:-17,y:-11,width:34,height:22,rx:8,fill:v.line.color,stroke:'#14213D','stroke-width':2.5},g);
+    el('text',{y:5,'text-anchor':'middle','font-size':10,'font-weight':700,fill:'#fff'},g).textContent=v.id;
     const f=el('text',{y:-16,'text-anchor':'middle','font-size':18,'font-weight':700,fill:'var(--bad)'},g);vg[v.id]={g,f}});
   renderVeh();
 }
-function pick(id){sel=id;renderMsgs();const s=sim.st[id];$('sh').textContent=s.name+' ('+s.name_el+')';$('sh2').textContent=s.mode+' · '+s.platforms.join(', ');renderEq();}
+function pick(id){
+  sel=id;
+  $('station').value=id;
+  if(!id){
+    $('sh').textContent='Station';
+    $('sh2').textContent='Choose a station from the list or the map.';
+    for(const panel of ['eta','msgs','eq']) $(panel).replaceChildren();
+    return;
+  }
+  const s=sim.st[id];
+  $('sh').textContent=s.name+' ('+s.name_el+')';
+  $('sh2').textContent=s.lines.map(id=>sim.lines[id].name).join(' · ')+' · '+s.platforms.join(', ');
+  renderMsgs();renderEta();renderEq();
+}
+function replaceControls(container,html){
+  const index=Array.from(container.querySelectorAll('button')).indexOf(document.activeElement);
+  container.innerHTML=html;
+  if(index>=0) container.querySelectorAll('button')[index]?.focus({preventScroll:true});
+}
 function renderEq(){if(!sel){return}
   const list=Object.values(sim.eq).filter(e=>e.station===sel);
   const c=sim.closed[sel];
-  $('eq').innerHTML=`<div class="row"><button data-st="1">${c?'Reopen':'Close'} station</button><span class="st ${c?'bad':'ok'}">${c?'✕ Closed: '+c:'✓ Open'}</span></div>`+(list.length?'<h2 style="margin-top:10px">Lifts and escalators</h2>'+list.map(e=>`<div class="row"><button data-eq="${e.id}">${e.ok?'Break':'Fix'}</button><span class="st ${e.ok?'ok':'bad'}">${e.ok?'✓ Working':'✕ Out of service'}</span> ${e.label}</div>`).join(''):'<p style="color:var(--muted)">No lifts or escalators at a bus stop.</p>');
+  replaceControls($('eq'),`<div class="row"><button data-st="1">${c?'Reopen':'Close'} station</button><span class="st ${c?'bad':'ok'}">${c?'✕ Closed: '+c:'✓ Open'}</span></div>`+(list.length?'<h2 style="margin-top:10px">Lifts and escalators</h2>'+list.map(e=>`<div class="row"><button data-eq="${e.id}" aria-label="${e.ok?'Break':'Fix'} ${e.label}">${e.ok?'Break':'Fix'}</button><span class="st ${e.ok?'ok':'bad'}">${e.ok?'✓ Working':'✕ Out of service'}</span> ${e.label}</div>`).join(''):'<p style="color:var(--muted)">No lifts or escalators at a bus stop.</p>'));
   $('eq').querySelectorAll('button[data-eq]').forEach(b=>b.onclick=()=>{sim.setEquip(b.dataset.eq,!sim.eq[b.dataset.eq].ok)});
   $('eq').querySelector('button[data-st]').onclick=()=>sim.setStation(sel,!!c,'manual');}
 function renderMsgs(){if(!sel){return}
@@ -80,7 +104,7 @@ function renderMsgs(){if(!sel){return}
 function renderEta(){if(!sel){return}
   $('eta').innerHTML='<h2>Next arrivals</h2>'+sim.eta(sel).map(a=>`<div class="row"><span class="tag" style="background:${sim.lines[a.line].color}">${a.line}</span><b>${a.here?'Here now':fmt(a.eta)}</b> to ${a.dest} <small style="color:var(--muted)">${a.vehicle}</small></div>`).join('');}
 function renderVeh(){
-  $('veh').innerHTML=sim.veh.map(v=>`<div class="row"><b>${v.id}</b><button data-b="${v.id}" aria-pressed="${v.broken}">${v.broken?'Fix':'Break'}</button>`+Array.from({length:v.line.doors},(_,i)=>`<button class="door" data-v="${v.id}" data-n="${i+1}" data-s="${v.doorFault.has(i+1)?'fault':'ok'}" aria-label="Door ${i+1} of ${v.id}: ${v.doorFault.has(i+1)?'jammed':'working'}">${v.doorFault.has(i+1)?'✕':'✓'}${i+1}</button>`).join('')+`</div>`).join('');
+  replaceControls($('veh'),sim.veh.map(v=>`<div class="row"><b>${v.id}</b><button data-b="${v.id}" data-broken="${v.broken}" aria-label="${v.broken?'Fix':'Break'} ${v.id}">${v.broken?'Fix':'Break'}</button>`+Array.from({length:v.line.doors},(_,i)=>`<button class="door" data-v="${v.id}" data-n="${i+1}" data-s="${v.doorFault.has(i+1)?'fault':'ok'}" aria-label="Door ${i+1} of ${v.id}: ${v.doorFault.has(i+1)?'jammed':'working'}">${v.doorFault.has(i+1)?'✕':'✓'}${i+1}</button>`).join('')+`</div>`).join(''));
   $('veh').querySelectorAll('button[data-b]').forEach(b=>b.onclick=()=>sim.setVehicle(b.dataset.b,sim.veh.find(x=>x.id===b.dataset.b).broken,'manual'));
   $('veh').querySelectorAll('button.door').forEach(b=>b.onclick=()=>{const v=b.dataset.v,n=+b.dataset.n;sim.setDoor(v,n,sim.veh.find(x=>x.id===v).doorFault.has(n))});}
 const ICO={ok:'✓',info:'•',warn:'⚠'};
@@ -90,13 +114,18 @@ function onEvent(e){
   const li=document.createElement('li');li.innerHTML=`<span class="${e.severity==='warn'?'bad':e.severity==='ok'?'ok':''}">${ICO[e.severity]} ${e.msg}</span><small>${fmt(e.t)} · ${e.type} · ${e.push?'push':'no push'}${e.vibrate.length?' + vibrate ['+e.vibrate.join(',')+']':''}</small>`;
   $('log').prepend(li);while($('log').children.length>60)$('log').lastChild.remove();
   if(/door|breakdown|recovered/.test(e.type))renderVeh();if(e.type.startsWith('station.'))renderEq();
-  if(e.severity==='warn'&&e.station&&sg[e.station])sg[e.station].g.animate([{opacity:.3},{opacity:1}],{duration:500,iterations:3});
+  if(!motion.matches&&e.severity==='warn'&&e.station&&sg[e.station])sg[e.station].g.animate([{opacity:.3},{opacity:1}],{duration:500,iterations:3});
 }
-$('play').onclick=()=>{running=!running;$('play').setAttribute('aria-pressed',running);$('play').textContent=running?'Running':'Paused'};
+function updateRun(){ $('play').setAttribute('aria-pressed',running);$('run-state').textContent=running?'Running':'Paused'; }
+$('play').onclick=()=>{running=!running;updateRun()};
+updateRun();
+$('station').onchange=e=>pick(e.target.value);
 $('chaos').onchange=e=>sim.chaos=e.target.checked;
 let last=performance.now(),acc=0;
 function loop(now){const dt=(now-last)/1000;last=now;if(running)sim.step(Math.min(dt,.25)*(+$('spd').value));
-  sim.veh.forEach(v=>{const w=sim.where(v),[x,y]=sim.xy(v,w),o=vg[v.id];o.g.setAttribute('transform',`translate(${x.toFixed(1)} ${y.toFixed(1)})`);o.f.textContent=v.broken?'✕ broken':v.doorFault.size?'⚠':'';o.g.style.opacity=v.broken?.55:1});
+  sim.veh.forEach(v=>{const w=sim.where(v),[x,y]=sim.xy(v,w),o=vg[v.id];
+    const lines=w.state==='dwell'?sim.st[w.at].lines:null, berth=lines?lines.indexOf(v.line.id)-(lines.length-1)/2:0;
+    o.g.setAttribute('transform',`translate(${x+berth*60} ${y+(lines?16:0)})`);o.f.textContent=v.broken?'✕ broken':v.doorFault.size?'⚠':'';o.g.style.opacity=v.broken?.55:1});
   for(const id in sg){const cl=!!sim.closed[id];sg[id].w.textContent=cl?'✕':Object.values(sim.eq).some(e=>e.station===id&&!e.ok)?'⚠':'';sg[id].g.style.opacity=cl?.5:1}
   $('clock').textContent=fmt(sim.t);acc+=dt;if(acc>.5){acc=0;renderEta();renderMsgs()}requestAnimationFrame(loop)}
 </script></body></html>

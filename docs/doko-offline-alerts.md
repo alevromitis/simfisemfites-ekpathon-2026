@@ -28,7 +28,7 @@ Notifications use the same tag in the page and in the service worker (`doko-<veh
 
 - iPhone and iPad: Web Push works only after "Add to Home Screen" (iOS 16.4+). The setting says so.
 - Browsers throttle background tabs, so on-device estimates may fire late when the tab is hidden. Push is the reliable path for a closed or hidden app.
-- Push needs HTTPS (the public Funnel URL has it; `localhost` also works) and a browser push service. Subscriptions are in server memory, and without `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` the keys change at each server start; the app subscribes again when it next connects.
+- Push needs HTTPS (the public Funnel URL has it; `localhost` also works) and a browser push service. Watches and generated VAPID keys survive restarts on persistent storage. A watch expires 30 days after the app last registers it. Background notifications use the interface language saved with the watch.
 - Catch-up covers the server's last 1000 events, about a quarter hour at the demo's `SPEED=5`. After a longer gap Doko shows the current board without the full history.
 - Estimates assume the vehicle keeps its last ETA. A breakdown in the tunnel shows only after reconnecting (or via push).
 
@@ -42,4 +42,4 @@ Notifications use the same tag in the page and in the service worker (`doko-<veh
 
 ## Deploying
 
-The public stack on the rpi copies a fixed list of files into its build. It also needs `public/`, `alerts.ts` and `doko-sim/server/push.js`. Caddy already proxies `/api/v1`, which includes the push routes. `public/sw.js` should be served without long caching (Caddy's default is fine). For subscriptions to survive restarts, set the VAPID pair in the stack's environment.
+The public stack on the rpi copies a fixed list of files into its build. It also needs `public/`, `alerts.ts` and `doko-sim/server/push.js`. Caddy already proxies `/api/v1`, which includes the push routes. Serve `public/sw.js` without long caching. Mount writable storage for `PUSH_DATA_FILE`, which defaults to `${DATA_FILE}.push.json`. Keep the existing VAPID pair when deploying to preserve browser subscriptions.

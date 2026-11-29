@@ -2,7 +2,7 @@
 // metro: the service worker, system notifications, Web Push, the provider clock and the screen wake lock.
 // App.tsx decides what to alert. This module only delivers alerts and keeps time.
 import { useEffect, useState } from 'react'
-import { locale } from './i18n'
+import { locale, type Language } from './i18n'
 
 const base = import.meta.env.BASE_URL
 
@@ -43,7 +43,7 @@ export function clockTime(time: number, seconds = false) {
    The simulator runs faster than real time (SPEED=5 on the demo), so the app measures the rate from the
    health polls. A real provider gives a rate of 1. */
 export type ProviderClock = {
-  sample(value: number | null | undefined): void
+  sample(value: number | null | undefined, session?: string | null): void
   /** Estimated provider time now. */
   now(): number
   /** Provider milliseconds per real millisecond. */
@@ -57,6 +57,7 @@ export function createProviderClock(saved?: { rate: number; wall: number; clock:
   const samples: { wall: number; clock: number }[] = []
   let rate = saved && Number.isFinite(saved.rate) && saved.rate > 0 ? saved.rate : 1
   let seeded = false
+  let providerSession: string | null | undefined
   if (saved && saved.wall > 0 && saved.clock > 0) {
     samples.push({ wall: saved.wall, clock: saved.clock })
     seeded = true
@@ -67,7 +68,7 @@ export function createProviderClock(saved?: { rate: number; wall: number; clock:
     return last ? last.clock + (Date.now() - last.wall) * rate : Date.now()
   }
   return {
-    sample(value) {
+    sample(value, session) {
       if (!value) return
       const wall = Date.now()
       if (seeded) {
@@ -76,8 +77,12 @@ export function createProviderClock(saved?: { rate: number; wall: number; clock:
         seeded = false
       }
       const last = latest()
-      if (last && value < last.clock) samples.length = 0 // the provider restarted
-      if (last && value === last.clock) return
+      if (last && (session !== providerSession || value < last.clock)) {
+        samples.length = 0
+        rate = 1
+      }
+      providerSession = session
+      if (latest()?.clock === value) return
       samples.push({ wall, clock: value })
       while (samples.length > 2 && wall - samples[0].wall > 60000) samples.shift()
       const first = samples[0]
@@ -108,7 +113,8 @@ export async function requestNotifications(): Promise<NotificationState> {
 /** iPhone and iPad allow notifications only for web apps opened from the Home Screen. */
 export function needsHomeScreen() {
   const apple = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-  return apple && !matchMedia('(display-mode: standalone)').matches
+  return apple && !(navigator as Navigator & { standalone?: boolean }).standalone
+    && !matchMedia('(display-mode: standalone)').matches
 }
 
 async function registration() {
@@ -154,7 +160,7 @@ export async function showSystemNotification(title: string, alert: SystemAlert) 
    while Doko is closed. The push service also holds alerts while the phone is offline and delivers them
    when it reconnects. */
 export type PushWatch = { station: string; vehicle?: string; types: string[] }
-export type PushState = 'off' | 'on' | 'unsupported' | 'unavailable' | 'error'
+export type PushState = 'off' | 'on' | 'setup' | 'unsupported' | 'unavailable' | 'error'
 
 function keyBytes(key: string) {
   const text = atob(key.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(key.length / 4) * 4, '='))
@@ -170,43 +176,50 @@ function sameKey(current: ArrayBuffer | null, key: string) {
   return a.length === b.length && a.every((value, index) => value === b[index])
 }
 
-/** Sends the current watches to the server. Returns null when it could not reach the server (try again later). */
-export async function syncPush(api: string, watches: PushWatch[], vibrate: boolean, signal: AbortSignal): Promise<PushState | null> {
+export type PushSetup = { worker: ServiceWorkerRegistration; key: string }
+
+/** Load everything needed for subscribe() before the rider taps the notification control. */
+export async function preparePush(api: string, signal: AbortSignal): Promise<PushSetup | PushState> {
   if (!('serviceWorker' in navigator) || !('PushManager' in window)) return 'unsupported'
-  if (notificationState() !== 'granted') return 'off'
-  let key: unknown
   try {
     const response = await fetch(api + '/push', { signal, cache: 'no-store' })
     if (response.status === 404) return 'unavailable'
-    if (!response.ok) return null
-    key = (await response.json()).public_key
-  } catch {
-    return null
-  }
-  if (typeof key !== 'string') return 'unavailable'
-  try {
+    if (!response.ok) return 'error'
+    const { enabled, public_key: key } = await response.json()
+    if (enabled === false || typeof key !== 'string') return 'unavailable'
     const worker = await Promise.race([
       navigator.serviceWorker.ready,
-      new Promise<undefined>(resolve => setTimeout(resolve, 5000, undefined)),
+      new Promise<undefined>(resolve => setTimeout(resolve, 8000, undefined)),
     ])
-    if (!worker) return 'unsupported'
-    let subscription = await worker.pushManager.getSubscription()
-    if (subscription && !sameKey(subscription.options.applicationServerKey, key)) {
-      // The server has new keys (for example after a restart), so the old subscription can't be used.
-      await subscription.unsubscribe()
-      subscription = null
-    }
-    if (!subscription && !watches.length) return 'on'
-    subscription ??= await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) })
+    if (!worker?.pushManager || signal.aborted) return 'error'
+    const existing = await worker.pushManager.getSubscription()
+    if (existing && !sameKey(existing.options.applicationServerKey, key)) await existing.unsubscribe()
+    return { worker, key }
+  } catch {
+    return 'error'
+  }
+}
+
+/** Call directly from a rider gesture. Safari requires this even when permission was already granted. */
+export function subscribeToPush({ worker, key }: PushSetup) {
+  return worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) })
+}
+
+/** Update the server only after the browser has granted a push subscription. */
+export async function syncPush(api: string, setup: PushSetup, watches: PushWatch[], vibrate: boolean, language: Language, signal: AbortSignal): Promise<PushState> {
+  if (notificationState() !== 'granted') return 'off'
+  try {
+    const subscription = await setup.worker.pushManager.getSubscription()
+    if (!subscription || !sameKey(subscription.options.applicationServerKey, setup.key)) return 'setup'
     const response = await fetch(api + '/push/subscribe', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ subscription, watches, vibrate }),
+      body: JSON.stringify({ subscription, watches, vibrate, language }),
       signal,
     })
     return response.ok ? 'on' : 'error'
   } catch {
-    return signal.aborted ? null : 'error'
+    return 'error'
   }
 }
 
@@ -216,12 +229,13 @@ export async function disablePush(api: string) {
     const worker = await registration()
     const subscription = await worker?.pushManager?.getSubscription()
     if (!subscription) return
+    await subscription.unsubscribe()
     await fetch(api + '/push/unsubscribe', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ endpoint: subscription.endpoint }),
+      signal: AbortSignal.timeout(5000),
     }).catch(() => undefined)
-    await subscription.unsubscribe()
   } catch {
     // Nothing else to do: the server drops subscriptions the browser no longer accepts.
   }

@@ -127,3 +127,11 @@ Reviewed the laptop's 19fb141 (`src/doko-live` sim station view, `docs/doko-fron
 
 
 - PowerPoint's own Accessibility Checker and a screen-reader pass over the deck, which need PowerPoint.
+
+## Update 29 November 2026 — Athens trip planner
+
+The planner now uses 136 Athens stations and stops on 13 metro, tram, suburban rail and airport express bus lines. The English and Greek directions include the destination displayed on the platform, estimated platform access and waiting times, and full and reduced fares. The map credits OpenStreetMap and the planner lists lines outside their service hours in Athens time.
+
+Lift and closure data still come from the eight simulated stations. The nearest-station list identifies stops without live lift data, and the planner labels step-free access at other stops as an assumption. Frequencies, ride times and hours are estimates. Bus coverage is limited to airport express routes.
+
+TypeScript, Vite and the handoff’s headless trips passed. Chromium at 320 px reported zero axe violations in the tested nearest-station and planner views in English and Greek, including a simulated closure and offline overnight planning. The public Raspberry Pi deployment served the same build and showed both Metro Line 3 and X95 fare options for Syntagma to the airport. The build copy list now includes `athens-network.ts`, which must be included in the submission ref.

@@ -1,36 +1,38 @@
 {
   "meta": {
-    "name": "Doko Virtual Network",
-    "version": 1,
+    "name": "Doko-Sim · Central Athens",
+    "version": 2,
     "time_unit": "seconds",
-    "map_units": "schematic canvas 900x560 (x right, y down). lat/lon are approximate and only for geolocation features.",
-    "notes": "Every line has exactly 2 terminal stations; vehicles shuttle A->B->A. 'shape' is the track polyline from stations[0] to stations[1]."
+    "map_units": "Schematic 900×560; approximate stop coordinates.",
+    "notes": "Sample of stops and nearby transfers in central Athens. Bus 040 uses the stops shared by both directions. Vehicles shuttle over these fragments with simulated timings and equipment state."
   },
   "stations": [
-    {"id":"OMO","name":"Omonia","name_el":"Ομόνοια","mode":"metro","x":360,"y":200,"lat":37.9842,"lon":23.7281,"platforms":["Platform 1"],"lines":["M1"]},
-    {"id":"SYN","name":"Syntagma","name_el":"Σύνταγμα","mode":"metro","x":560,"y":320,"lat":37.9755,"lon":23.7348,"platforms":["Platform 1"],"lines":["M1"]},
-    {"id":"ZAP","name":"Zappeio","name_el":"Ζάππειο","mode":"tram","x":600,"y":400,"lat":37.9707,"lon":23.7370,"platforms":["Stop A"],"lines":["T1"]},
-    {"id":"FAL","name":"Neo Faliro","name_el":"Νέο Φάληρο","mode":"tram","x":830,"y":500,"lat":37.9450,"lon":23.6650,"platforms":["Stop A"],"lines":["T1"]},
-    {"id":"ANL","name":"Ano Liosia","name_el":"Άνω Λιόσια","mode":"suburban","x":80,"y":70,"lat":38.0830,"lon":23.7050,"platforms":["Platform 1","Platform 2"],"lines":["P1"]},
-    {"id":"LAR","name":"Larissis","name_el":"Λαρίσης","mode":"suburban","x":330,"y":110,"lat":37.9922,"lon":23.7211,"platforms":["Platform 1","Platform 2"],"lines":["P1"]},
-    {"id":"PAN","name":"Panepistimio","name_el":"Πανεπιστήμιο","mode":"bus","x":450,"y":160,"lat":37.9806,"lon":23.7326,"platforms":["Bay 1"],"lines":["B1"]},
-    {"id":"VOU","name":"Vouli","name_el":"Βουλή","mode":"bus","x":640,"y":270,"lat":37.9756,"lon":23.7366,"platforms":["Bay 1"],"lines":["B1"]}
+    {"id":"OMO","name":"Omonia","name_el":"Ομόνοια","mode":"metro","lat":37.9845,"lon":23.72818,"access_s":150,"x":195,"y":65,"label_dx":0,"label_dy":-24,"label_anchor":"middle","platforms":["Platform 1","Platform 2"],"lines":["M1","M2"]},
+    {"id":"PAN","name":"Panepistimio","name_el":"Πανεπιστήμιο","mode":"metro","lat":37.98036,"lon":23.73304,"access_s":90,"x":420,"y":137,"label_dx":0,"label_dy":-24,"label_anchor":"middle","platforms":["Platform 1","Platform 2"],"lines":["M2"]},
+    {"id":"monastiraki","name":"Monastiraki","name_el":"Μοναστηράκι","mode":"metro","lat":37.97634,"lon":23.72583,"access_s":150,"x":125,"y":257,"label_dx":0,"label_dy":-24,"label_anchor":"middle","platforms":["Platform 1","Platform 2"],"lines":["M1","M3"]},
+    {"id":"SYN","name":"Syntagma","name_el":"Σύνταγμα","mode":"metro","lat":37.9755,"lon":23.73569,"access_s":150,"x":640,"y":248,"label_dx":5,"label_dy":-26,"label_anchor":"middle","platforms":["Platform 1","Platform 2"],"lines":["M2","M3","T6"]},
+    {"id":"akropoli","name":"Akropoli","name_el":"Ακρόπολη","mode":"metro","lat":37.96885,"lon":23.72959,"access_s":90,"x":336,"y":365,"label_dx":-17,"label_dy":0,"label_anchor":"end","platforms":["Platform 1","Platform 2"],"lines":["M2"]},
+    {"id":"syngrou-fix","name":"Syngrou-Fix","name_el":"Συγγρού-Φιξ","mode":"metro","lat":37.96461,"lon":23.72683,"access_s":90,"x":200,"y":495,"label_dx":-18,"label_dy":3,"label_anchor":"end","platforms":["Platform 1","Platform 2"],"lines":["M2"]},
+    {"id":"ZAP","name":"Zappeion","name_el":"Ζάππειο","mode":"tram","lat":37.96931,"lon":23.73642,"access_s":30,"x":650,"y":382,"label_dx":18,"label_dy":4,"label_anchor":"start","platforms":["Stop"],"lines":["T6"]},
+    {"id":"vouliagmenis","name":"Vouliagmenis","name_el":"Βουλιαγμένης","mode":"tram","lat":37.96672,"lon":23.73173,"access_s":30,"x":470,"y":442,"label_dx":12,"label_dy":19,"label_anchor":"start","platforms":["Stop"],"lines":["T6"]},
+    {"id":"fix","name":"Fix","name_el":"Φίξ","mode":"tram","lat":37.96482,"lon":23.72761,"access_s":30,"x":276,"y":505,"label_dx":1,"label_dy":28,"label_anchor":"middle","platforms":["Stop"],"lines":["T6"]},
+    {"id":"syntagma-040","name":"Syntagma (040)","name_el":"Σύνταγμα (040)","mode":"bus","lat":37.97508,"lon":23.73617,"access_s":15,"x":735,"y":265,"label_dx":16,"label_dy":5,"label_anchor":"start","platforms":["Stop"],"lines":["040"]},
+    {"id":"makrygianni-040","name":"Makrygianni","name_el":"Μακρυγιάννη","mode":"bus","lat":37.96817,"lon":23.73062,"access_s":15,"x":421,"y":384,"label_dx":-6,"label_dy":-24,"label_anchor":"middle","platforms":["Stop"],"lines":["040"]},
+    {"id":"fix-040","name":"Syngrou-Fix (040)","name_el":"Συγγρού-Φιξ (040)","mode":"bus","lat":37.96545,"lon":23.72739,"access_s":15,"x":228,"y":450,"label_dx":-17,"label_dy":-2,"label_anchor":"end","platforms":["Stop"],"lines":["040"]}
   ],
   "lines": [
-    {"id":"M1","mode":"metro","name":"Metro M1","color":"#2B6CB0","stations":["OMO","SYN"],"shape":[[360,200],[420,270],[560,320]],"travel_s":120,"dwell_s":20,"doors":6,
-     "vehicles":[{"id":"M1-01","offset_s":0},{"id":"M1-02","offset_s":140}]},
-    {"id":"T1","mode":"tram","name":"Tram T1","color":"#6BAA1F","stations":["ZAP","FAL"],"shape":[[600,400],[700,430],[760,500],[830,500]],"travel_s":200,"dwell_s":25,"doors":4,
-     "vehicles":[{"id":"T1-01","offset_s":0},{"id":"T1-02","offset_s":225}]},
-    {"id":"P1","mode":"suburban","name":"Suburban P1","color":"#8E44AD","stations":["ANL","LAR"],"shape":[[80,70],[200,60],[330,110]],"travel_s":260,"dwell_s":30,"doors":6,
-     "vehicles":[{"id":"P1-01","offset_s":0},{"id":"P1-02","offset_s":290}]},
-    {"id":"B1","mode":"bus","name":"Bus B1","color":"#E8821E","stations":["PAN","VOU"],"shape":[[450,160],[540,190],[620,210],[640,270]],"travel_s":150,"dwell_s":15,"doors":3,
-     "vehicles":[{"id":"B1-01","offset_s":0},{"id":"B1-02","offset_s":165}]}
+    {"id":"M1","mode":"metro","name":"Metro Line 1","name_el":"Γραμμή 1","color":"#008348","stations":["monastiraki","OMO"],"shape":[[125,257],[147,167],[195,65]],"travel_s":112,"travel_between_s":[112],"dwell_s":20,"doors":6,"vehicles":[{"id":"M1-01","offset_s":0},{"id":"M1-02","offset_s":132}]},
+    {"id":"M2","mode":"metro","name":"Metro Line 2","name_el":"Γραμμή 2","color":"#C82530","stations":["OMO","PAN","SYN","akropoli","syngrou-fix"],"shape":[[195,65],[278,85],[420,137],[541,179],[640,248],[519,314],[336,365],[270,428],[200,495]],"travel_s":85,"travel_between_s":[82,78,105,74],"dwell_s":20,"doors":6,"vehicles":[{"id":"M2-01","offset_s":0},{"id":"M2-02","offset_s":419}]},
+    {"id":"M3","mode":"metro","name":"Metro Line 3","name_el":"Γραμμή 3","color":"#0072BC","stations":["monastiraki","SYN"],"shape":[[125,257],[338,231],[500,231],[640,248]],"travel_s":101,"travel_between_s":[101],"dwell_s":20,"doors":6,"vehicles":[{"id":"M3-01","offset_s":0},{"id":"M3-02","offset_s":121}]},
+    {"id":"T6","mode":"tram","name":"Tram T6","name_el":"Τραμ Τ6","color":"#73429A","stations":["SYN","ZAP","vouliagmenis","fix"],"shape":[[640,248],[672,302],[650,382],[557,429],[470,442],[389,480],[276,505]],"travel_s":115,"travel_between_s":[142,109,94],"dwell_s":20,"doors":4,"vehicles":[{"id":"T6-01","offset_s":0},{"id":"T6-02","offset_s":405}]},
+    {"id":"040","mode":"bus","name":"Bus 040","name_el":"Λεωφορείο 040","color":"#A75300","stations":["syntagma-040","makrygianni-040","fix-040"],"shape":[[735,265],[712,323],[573,363],[421,384],[345,404],[268,419],[228,450]],"travel_s":105,"travel_between_s":[115,95],"dwell_s":15,"doors":3,"vehicles":[{"id":"040-01","offset_s":0},{"id":"040-02","offset_s":240}]}
   ],
   "transfers": [
-    {"from":"OMO","to":"LAR","walk_s":120,"step_free":true,"requires_equipment":["EQ_OMO_ELV","EQ_LAR_ELV"]},
-    {"from":"OMO","to":"PAN","walk_s":90,"step_free":true,"requires_equipment":[]},
-    {"from":"SYN","to":"VOU","walk_s":75,"step_free":true,"requires_equipment":[]},
-    {"from":"SYN","to":"ZAP","walk_s":150,"step_free":true,"requires_equipment":["EQ_SYN_ELV","EQ_ZAP_LIFT"]},
-    {"from":"VOU","to":"ZAP","walk_s":180,"step_free":true,"requires_equipment":["EQ_ZAP_LIFT"]}
+    {"from":"SYN","to":"syntagma-040","walk_s":135,"step_free":true,"requires_equipment":["EQ_SYN_ELV"]},
+    {"from":"akropoli","to":"makrygianni-040","walk_s":175,"step_free":true,"requires_equipment":["EQ_AKR_ELV"]},
+    {"from":"akropoli","to":"vouliagmenis","walk_s":387,"step_free":true,"requires_equipment":["EQ_AKR_ELV"]},
+    {"from":"syngrou-fix","to":"fix","walk_s":138,"step_free":true,"requires_equipment":["EQ_FIX_ELV"]},
+    {"from":"syngrou-fix","to":"fix-040","walk_s":120,"step_free":true,"requires_equipment":["EQ_FIX_ELV"]},
+    {"from":"fix","to":"fix-040","walk_s":145,"step_free":true,"requires_equipment":[]}
   ]
 }

@@ -5,7 +5,12 @@
 const http = require('http'), fs = require('fs'), path = require('path');
 const PORT = +process.env.PORT || 8080, KEY = process.env.INGEST_KEY || 'dev-key';
 const FILE = process.env.DATA_FILE || path.join(__dirname, 'data.json');
-const S = { net: null, sens: null, st: {}, eqInfo: {}, eq: {}, doors: {}, sst: {}, vst: {}, vline: {}, vehicles: {}, arrivals: {}, msgs: {}, snapTs: 0, events: [], seq: 0, clock: 0, metrics: { equipment: {}, door: {}, station: {}, vehicle: {} } };
+const S = { net: null, sens: null, st: {}, eqInfo: {}, vline: {}, seq: 0 };
+function resetProvider(session, start) {
+  Object.assign(S, { session, clock: start, eq: {}, doors: {}, sst: {}, vst: {}, vehicles: {}, arrivals: {}, msgs: {},
+    snapTs: 0, events: [], metrics: { equipment: {}, door: {}, station: {}, vehicle: {} } });
+}
+resetProvider(null, 0);
 const webPush = require('./push.js');   /* Web Push: alerts for riders whose Doko is closed or offline (see API.md) */
 const riderReports = require('./reports.js');   /* rider reports: a broken lift or a closed station, one tap (see API.md) */
 
@@ -18,7 +23,7 @@ function index() {
   if (S.net) S.net.stations.forEach(s => S.st[s.id] = s);
   if (S.sens) S.sens.equipment_sensors.forEach(q => S.eqInfo[q.id] = q);
 }
-const save = () => { try { fs.writeFileSync(FILE, JSON.stringify({ net: S.net, sens: S.sens, eq: S.eq, doors: S.doors, sst: S.sst, vst: S.vst, msgs: S.msgs, events: S.events.slice(-300), seq: S.seq, clock: S.clock, metrics: S.metrics })); } catch (_) {} };
+const save = () => { try { fs.writeFileSync(FILE, JSON.stringify({ net: S.net, sens: S.sens, session: S.session, eq: S.eq, doors: S.doors, sst: S.sst, vst: S.vst, msgs: S.msgs, events: S.events.slice(-300), seq: S.seq, clock: S.clock, metrics: S.metrics })); } catch (_) {} };
 setInterval(save, 5000); process.on('SIGINT', () => { save(); process.exit(); });
 
 /* ---------- helpers ---------- */
@@ -90,7 +95,7 @@ function ingestEvent(raw) {
   }
   S.events.push(e); if (S.events.length > 1000) S.events.shift();
   clients.forEach(c => { if (match(c, e)) c.res.write(`id: ${e.id}\nevent: doko\ndata: ${JSON.stringify(e)}\n\n`); });
-  webPush.dispatch(e, S.clock);
+  webPush.dispatch(e, S.clock, S);
   return e;
 }
 
@@ -100,7 +105,13 @@ const activeMsgs = (f, topics) => Object.values(S.msgs).filter(m => m.valid_unti
   .sort((a, b) => (a.severity === 'warn' ? 0 : 1) - (b.severity === 'warn' ? 0 : 1) || b.ts - a.ts || b.id - a.id);
 const equipmentAt = id => Object.values(S.eqInfo).filter(q => q.station === id).map(q => ({ id: q.id, type: q.type, label: q.label, ok: (S.eq[q.id] || { ok: true }).ok, since: (S.eq[q.id] || {}).since || null }));
 const isOpen = id => (S.sst[id] || { ok: true }).ok;
-const stationView = id => { const eq = equipmentAt(id), ss = S.sst[id] || { ok: true }, sf = eq.every(q => q.ok); return Object.assign({}, S.st[id], { open: ss.ok, closed_since: ss.ok ? null : ss.since, closed_reason: ss.ok ? null : ss.reason || null, equipment: eq, step_free_ok: sf, accessible: ss.ok && sf, messages: activeMsgs({ station: new Set([id]) }), arrivals: ss.ok ? (S.arrivals[id] || []) : [], arrivals_as_of: S.snapTs || null }); };
+const stationView = id => {
+  const eq = equipmentAt(id), ss = S.sst[id] || { ok: true };
+  const stepFree = eq.every(q => q.ok || (q.type !== 'elevator' && q.type !== 'ramp_lift'));
+  return Object.assign({}, S.st[id], { open: ss.ok, closed_since: ss.ok ? null : ss.since,
+    closed_reason: ss.ok ? null : ss.reason || null, equipment: eq, step_free_ok: stepFree, accessible: ss.ok && stepFree,
+    messages: activeMsgs({ station: new Set([id]) }), arrivals: ss.ok ? (S.arrivals[id] || []) : [], arrivals_as_of: S.snapTs || null });
+};
 const jammed = v => Object.keys(S.doors).filter(k => !S.doors[k].ok && (!v || k.split('#')[0] === v)).map(k => +k.split('#')[1]);
 const okAll = ids => ids.every(i => (S.eq[i] || { ok: true }).ok);
 
@@ -110,14 +121,32 @@ const API = '/api/v1';
 
 route('POST', '/ingest/register', ({ body }) => {
   if (!body.network || !body.sensors) fail(400, 'body needs {network, sensors}');
+  const session = body.session ?? null;
+  if (session !== null && (typeof session !== 'string' || !session || session.length > 128)) fail(400, 'invalid provider session');
+  const ts = +body.ts || Date.now();
+  // Explicit sessions make retries idempotent. Older producers can still signal a restart by rewinding time.
+  if (!S.net || session !== S.session || session === null && ts < S.clock) {
+    resetProvider(session, ts);
+    webPush.resetClock();
+  }
   S.net = body.network; S.sens = body.sensors; index();
-  const ts = +body.ts || Date.now(); if (!S.clock) S.clock = ts;
   S.sens.equipment_sensors.forEach(q => { M('equipment', q.id); S.eq[q.id] = S.eq[q.id] || { ok: true, since: ts }; });
   save(); return { ok: true, stations: S.net.stations.length, equipment: S.sens.equipment_sensors.length };
 });
-route('POST', '/ingest/events', ({ body }) => { const list = Array.isArray(body.events) ? body.events : [body]; return { ok: true, accepted: list.map(ingestEvent).length }; });
+function checkSession(body) {
+  need();
+  if (body.session != null && body.session !== S.session) fail(409, 'provider session has changed');
+}
+route('POST', '/ingest/events', ({ body }) => {
+  checkSession(body);
+  const list = Array.isArray(body.events) ? body.events : [body];
+  return { ok: true, accepted: list.map(ingestEvent).length };
+});
 route('POST', '/ingest/snapshot', ({ body }) => {
-  need(); const ts = +body.ts || Date.now(); S.clock = Math.max(S.clock, ts); S.snapTs = ts;
+  checkSession(body);
+  const ts = +body.ts || Date.now();
+  if (ts < S.snapTs) return { ok: true };
+  S.clock = Math.max(S.clock, ts); S.snapTs = ts;
   S.vehicles = {}; (body.vehicles || []).forEach(v => S.vehicles[v.id] = v); S.arrivals = body.arrivals || {}; return { ok: true };
 });
 
@@ -126,7 +155,8 @@ route('GET', API, () => ({ name: 'Doko API', version: 1, endpoints: [
   'GET /api/v1/status', 'GET /api/v1/events?since=&limit=&station=&vehicle=&line=&type=', 'GET /api/v1/stream?station=A,B&vehicle=X&line=M1&type=vehicle.approaching  (SSE)', 'GET /api/v1/metrics', 'GET /api/v1/metrics/:kind  (stations|vehicles|lines|equipment|doors)', 'GET /metrics  (Prometheus text format)',
   'GET /api/v1/push', 'POST /api/v1/push/subscribe', 'POST /api/v1/push/unsubscribe',
   'GET /api/v1/reports?station=', 'POST /api/v1/reports', 'POST /api/v1/reports/vote'] }));
-route('GET', API + '/health', () => ({ ok: true, provider_registered: !!S.net, data_as_of: S.clock || null, last_snapshot: S.snapTs || null, events: S.seq }));
+route('GET', API + '/health', () => ({ ok: true, provider_registered: !!S.net, provider_session: S.session,
+  data_as_of: S.clock || null, last_snapshot: S.snapTs || null, events: S.seq }));
 route('GET', API + '/network', () => { need(); return { network: S.net, equipment_sensors: S.sens.equipment_sensors, event_types: S.sens.event_types }; });
 route('GET', API + '/stations', () => { need(); return S.net.stations.map(s => { const v = stationView(s.id); return { id: s.id, name: s.name, name_el: s.name_el, mode: s.mode, lines: s.lines, open: v.open, closed_reason: v.closed_reason, accessible: v.accessible, step_free_ok: v.step_free_ok, equipment_out: v.equipment.filter(q => !q.ok).length }; }); });
 route('GET', API + '/stations/:id', ({ params }) => { need(); if (!S.st[params.id]) fail(404, 'unknown station'); const v = stationView(params.id), m = {}; v.equipment.forEach(q => { if (S.metrics.equipment[q.id]) m[q.id] = report(q.id, S.metrics.equipment[q.id]); }); v.metrics = m; return v; });
@@ -141,7 +171,8 @@ route('GET', API + '/approaching', ({ q }) => {
     if (S.vst[v.id] && !S.vst[v.id].ok) return;
     const eta = Math.max(0, Math.round(v.seconds_left - age)), e = { vehicle: v.id, line: v.line, station: v.to };
     if (eta > within || !match(f, e)) return;
-    const d = destOf(v.line, v.to), name = (S.st[v.to] || {}).name || v.to;
+    const d = v.destination && S.st[v.destination] ? v.destination : destOf(v.line, v.to);
+    const name = (S.st[v.to] || {}).name || v.to;
     out.push(Object.assign(e, { station_name: name, destination: d, destination_name: d ? S.st[d].name : null, from: v.from || null, eta_s: eta, valid_until: S.clock + eta * 1000,
       severity: T.severity || 'info', push: T.push !== false, vibrate: T.vibrate || [100, 80, 100], msg: (T.text || '{vehicle} reaches {station_name} in {eta_s} s').replace(/\{(\w+)\}/g, (_, k) => k === 'station_name' ? name : k === 'eta_s' ? eta : e[k] !== undefined ? e[k] : '') }));
   });
@@ -197,10 +228,11 @@ route('GET', '/metrics', ({ res }) => {
   res.writeHead(200, Object.assign({ 'content-type': 'text/plain; version=0.0.4' }, CORS)); res.end(out.join('\n') + '\n'); return undefined;
 });
 route('GET', API + '/stream', ({ req, res, q }) => {
-  const c = Object.assign({ res }, filt(q)), since = +(req.headers['last-event-id'] || q.get('since') || 0);
+  const c = Object.assign({ res }, filt(q)), cursor = req.headers['last-event-id'] || q.get('since');
+  const since = cursor ? Number(cursor) : NaN;
   res.writeHead(200, Object.assign({ 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' }, CORS));
   res.write(': connected\n\n');
-  if (since) S.events.filter(e => e.id > since && match(c, e)).forEach(e => res.write(`id: ${e.id}\nevent: doko\ndata: ${JSON.stringify(e)}\n\n`));
+  if (Number.isInteger(since) && since >= 0) S.events.filter(e => e.id > since && match(c, e)).forEach(e => res.write(`id: ${e.id}\nevent: doko\ndata: ${JSON.stringify(e)}\n\n`));
   clients.add(c); req.on('close', () => clients.delete(c));
   return undefined;
 });

@@ -2,7 +2,7 @@
    1. Offline launch: keeps the app shell (the page, its scripts and styles, and the icons) so Doko opens
       without a connection, for example in the metro. Live data never comes from this cache. The page keeps
       its own saved board and labels it with the time it was saved.
-   2. Background alerts: shows Web Push alerts from the Doko server when no Doko page is visible. The push
+   2. Background alerts: shows Web Push alerts from the Doko server. The push
       service holds alerts while the phone is offline and delivers them when it reconnects.
    3. Brings Doko to the front when a notification is tapped. */
 const SHELL = 'doko-shell-v1';
@@ -14,19 +14,41 @@ const isPage = url => url.pathname === scope.pathname || url.pathname === scope.
 // Servers may send `Vary: Origin`, and the page loads its build files with an Origin header, so lookups ignore Vary.
 const lookup = { ignoreVary: true };
 
-/* Keep this page and every build file it references. Build files carry a content hash in their name,
-   so files from older versions are dropped once the page no longer references them. */
+function buildAssets(html) {
+  const assets = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map(match => new URL(match[1], scope));
+  return assets.filter(url => url.origin === scope.origin && url.pathname.startsWith(scope.pathname + 'assets/'))
+    .map(url => url.href);
+}
+
+/* Stage the hashed build files before publishing their HTML. Keep the previous build for open tabs. */
+let pendingShell = Promise.resolve();
 async function cacheShell(response) {
+  const update = pendingShell.then(() => updateShell(response));
+  pendingShell = update.catch(() => {});
+  return update;
+}
+
+async function updateShell(response) {
   const cache = await caches.open(SHELL);
-  const html = await response.clone().text();
-  const assets = [...html.matchAll(/(?:src|href)="([^"]*\/assets\/[^"]+)"/g)].map(match => new URL(match[1], scope).href);
-  await cache.put(local('./'), response);
-  await Promise.all(assets.map(async url => {
-    if (!(await cache.match(url, lookup))) await cache.add(url).catch(() => {});
+  const assets = [...new Set(buildAssets(await response.clone().text()))];
+  if (!assets.length) return;
+  const pageURL = local('./');
+  const previousURL = local('__doko_previous_shell__');
+  const previous = await cache.match(pageURL, lookup);
+  const oldAssets = previous ? buildAssets(await previous.clone().text()) : [];
+  const staged = await Promise.allSettled(assets.map(async url => {
+    if (!(await cache.match(url, lookup))) await cache.add(url);
   }));
-  const keep = new Set(assets);
+  if (staged.some(result => result.status === 'rejected')) return;
+
+  await cache.put(pageURL, response);
+  // Refreshing the same build must not evict the previous deployment's files.
+  const changed = oldAssets.length !== assets.length || oldAssets.some(url => !assets.includes(url));
+  if (changed && previous) await cache.put(previousURL, previous);
+  const backup = await cache.match(previousURL, lookup);
+  const keep = new Set([...assets, ...oldAssets, ...(backup ? buildAssets(await backup.text()) : [])]);
   for (const request of await cache.keys()) {
-    if (new URL(request.url).pathname.includes('/assets/') && !keep.has(request.url)) await cache.delete(request);
+    if (new URL(request.url).pathname.startsWith(scope.pathname + 'assets/') && !keep.has(request.url)) await cache.delete(request);
   }
 }
 
@@ -59,7 +81,7 @@ async function openPage(event) {
     }
     return response;
   } catch {
-    const cached = await caches.match(local('./'), lookup);
+    const cached = await (await caches.open(SHELL)).match(local('./'), lookup);
     if (cached) return cached;
     return new Response('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
       + '<title>Doko · Offline</title><body style="font:1.125rem/1.5 Arial, sans-serif;margin:2rem auto;max-width:40rem;padding:0 1rem">'
@@ -93,19 +115,23 @@ self.addEventListener('fetch', event => {
    event replace each other instead of stacking. */
 const tagFor = alert => alert.vehicle && /^vehicle\.(approaching|arrived)$/.test(alert.type)
   ? `doko-${alert.vehicle}@${alert.station}-${alert.type}` : `doko-${alert.id}`;
-const kindOf = alert => (alert.type || '').startsWith('station.') ? 'Station alert' : 'Arrival alert';
+const notificationText = {
+  en: { fallback: 'New Doko alert', station: 'Station alert', arrival: 'Arrival alert', towards: 'Towards' },
+  el: { fallback: 'Νέα ειδοποίηση Doko', station: 'Ειδοποίηση σταθμού', arrival: 'Ειδοποίηση άφιξης', towards: 'Προς' },
+};
 
 self.addEventListener('push', event => {
   let alert;
-  try { alert = event.data.json(); } catch { alert = { msg: event.data ? event.data.text() : '' }; }
+  try { alert = event.data?.json() || {}; } catch { alert = { msg: event.data.text() }; }
   event.waitUntil((async () => {
-    const pages = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    // A visible Doko page already shows this alert from its live stream.
-    if (pages.some(page => page.visibilityState === 'visible')) return;
-    await self.registration.showNotification(alert.msg || 'New Doko alert', {
-      body: [kindOf(alert), alert.destination_name && `Towards ${alert.destination_name}`].filter(Boolean).join(' · '),
+    // A user-visible subscription requires a notification for every push, even with an open page.
+    const lang = alert.lang === 'el' ? 'el' : 'en';
+    const copy = notificationText[lang];
+    const kind = (alert.type || '').startsWith('station.') ? copy.station : copy.arrival;
+    await self.registration.showNotification(alert.msg || copy.fallback, {
+      body: [kind, alert.destination_name && `${copy.towards} ${alert.destination_name}`].filter(Boolean).join(' · '),
       tag: tagFor(alert),
-      lang: 'en',
+      lang,
       dir: 'ltr',
       icon: local('icons/icon-192.png'),
       badge: local('icons/badge-96.png'),

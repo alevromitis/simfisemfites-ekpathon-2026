@@ -32,8 +32,9 @@ export function stationName(station: { name: string; name_el?: string } | undefi
 
 const modes: Record<string, string> = { metro: 'Μετρό', tram: 'Τραμ', suburban: 'Προαστιακός', bus: 'Λεωφορείο' }
 
-export function lineName(line: { id: string; mode?: string; name: string } | undefined, fallback = '') {
+export function lineName(line: { id: string; mode?: string; name: string; name_el?: string } | undefined, fallback = '') {
   if (!line) return fallback
+  if (current === 'el' && line.name_el) return line.name_el
   return current === 'el' && line.mode && modes[line.mode] ? `${modes[line.mode]} ${line.id}` : line.name
 }
 

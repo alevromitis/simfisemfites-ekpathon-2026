@@ -1,6 +1,4 @@
-// The help page: how to use Doko, what an alert looks and feels like (with a test alert), what happens without a
-// connection, rider reports, the text routes to 112, and what Doko can't do. The 112 routes are the ones the
-// Greek Civil Protection lists today (docs/doko-research.md); planned ones such as real-time text are left out.
+// How to use Doko, test alerts, read the offline board and share rider reports.
 import { L } from './i18n'
 
 export function HelpView({ onSettings, onTestAlert, vibration }: {
@@ -40,24 +38,10 @@ export function HelpView({ onSettings, onTestAlert, vibration }: {
 
     <section className="section-block" aria-labelledby="help-reports">
       <h2 id="help-reports">{L('Rider reports', 'Αναφορές επιβατών')}</h2>
-      <p>{L('If a lift is broken or a station is closed and Doko does not show it, report it from the station board, under Lifts and escalators. You choose from a list; there is nothing to type. Other riders see it marked as a rider report, and it goes away when two riders say it is fixed again.',
-        'Αν ένας ανελκυστήρας είναι χαλασμένος ή ένας σταθμός κλειστός και το Doko δεν το δείχνει, ανάφερέ το από τον πίνακα σταθμού, στο «Ανελκυστήρες και κυλιόμενες σκάλες». Διαλέγεις από λίστα· δεν χρειάζεται να γράψεις τίποτα. Οι άλλοι επιβάτες τη βλέπουν ως αναφορά επιβάτη, και φεύγει όταν δύο επιβάτες πουν ότι διορθώθηκε ξανά.')}</p>
-    </section>
-
-    <section className="section-block emergency" aria-labelledby="help-112">
-      <h2 id="help-112">{L('Emergencies: 112 without a voice call', 'Έκτακτη ανάγκη: 112 χωρίς φωνητική κλήση')}</h2>
-      <p>{L('Doko is not an emergency service. If you or someone else is in danger, contact 112. You can reach it in writing:',
-        'Το Doko δεν είναι υπηρεσία έκτακτης ανάγκης. Αν κινδυνεύεις εσύ ή κάποιος άλλος, επικοινώνησε με το 112. Μπορείς και γραπτώς:')}</p>
-      <ul className="link-list">
-        <li><a href="sms:112">{L('Send an SMS to 112', 'Στείλε SMS στο 112')}</a> {L('(MMS also works). Your phone sends its location with the message.',
-          '(και MMS). Το κινητό σου στέλνει μαζί και την τοποθεσία σου.')}</li>
-        <li><a href="mailto:contact@112.gov.gr">{L('Email contact@112.gov.gr', 'Email στο contact@112.gov.gr')}</a></li>
-        <li>{L('The gov.gr app (“gov.gr Wallet” in the app stores) can also contact 112.',
-          'Η εφαρμογή gov.gr («gov.gr Wallet» στα καταστήματα εφαρμογών) μπορεί επίσης να επικοινωνήσει με το 112.')}</li>
-      </ul>
-      <p>{L('Say what happened, where, when, and whether anyone is hurt.', 'Γράψε τι έγινε, πού, πότε και αν υπάρχουν τραυματίες.')}</p>
-      <p className="setting-note">{L('Source: Greek General Secretariat for Civil Protection, “112: when and how to call” (October 2024).',
-        'Πηγή: Γενική Γραμματεία Πολιτικής Προστασίας, «112: Πότε και πώς καλώ» (Οκτώβριος 2024).')}</p>
+      <p>{L('The station board shows provider updates. Under Lifts and escalators, you can also share a broken lift, broken escalator or station closure. Choose the problem from the list.',
+        'Ο πίνακας σταθμού δείχνει ενημερώσεις του φορέα. Στην ενότητα «Ανελκυστήρες και κυλιόμενες σκάλες» μπορείς επίσης να αναφέρεις βλάβη σε ανελκυστήρα ή κυλιόμενη σκάλα ή κλείσιμο σταθμού. Διάλεξε το πρόβλημα από τη λίστα.')}</p>
+      <p>{L('Two riders reporting the same problem mark it as confirmed by riders. Use Still true or Fixed now to update a report. Two riders can clear it, or the original reporter can withdraw it if nobody else confirms it. Reports also expire after one hour for closures or three hours for equipment faults, counted from the latest confirmation.',
+        'Όταν δύο επιβάτες αναφέρουν το ίδιο πρόβλημα, η αναφορά εμφανίζεται ως επιβεβαιωμένη από επιβάτες. Για να την ενημερώσεις, πάτησε «Ισχύει ακόμα» ή «Διορθώθηκε». Δύο επιβάτες μπορούν να την κλείσουν ή ο αρχικός συντάκτης μπορεί να την αποσύρει αν δεν την επιβεβαιώσει άλλος. Οι αναφορές λήγουν επίσης μία ώρα μετά την τελευταία επιβεβαίωση για κλείσιμο σταθμού και τρεις ώρες μετά για βλάβη στον εξοπλισμό.')}</p>
     </section>
 
     <section className="section-block" aria-labelledby="help-limits">

@@ -1,22 +1,22 @@
-// Nearest stations and the trip planner. Routes come from planner.ts on Doko's own network, so they reflect lift
-// faults, closures and breakdowns the moment the Doko server reports them, including ones that stations only
-// announce over the speakers.
-import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+// Nearest stations and trip directions on the Athens network, with disruption data from the Doko simulator.
+import { useEffect, useId, useRef, useState } from 'react'
+import { euro, hoursText, networkSources, routeFare, towards } from './athens-network'
 import {
   distance, distanceText, googleMapsLink, locate, minutesText, samplePlace, searchPlaces, walkSeconds, type LocateError,
   type Place,
 } from './geo'
-import type { Issue, LiveState, Needs, Planner, Route, TripPlan } from './planner'
-import type { MapLine, MapPath, MapPlace, MapStation } from './MapView'
-import { count, equipmentLabel, L, stationName } from './i18n'
+import type { Issue, LiveState, Needs, NetStation, Planner, Route, TripPlan } from './planner'
+import MapView, { type MapLine, type MapPath, type MapPlace, type MapStation } from './MapView'
+import { count, equipmentLabel, L, language, locale, stationName } from './i18n'
 
-const MapView = lazy(() => import('./MapView'))
-
-export function LazyMap(props: Parameters<typeof MapView>[0]) {
+export function TransitMap(props: Parameters<typeof MapView>[0]) {
   return (
-    <Suspense fallback={<p className="map-note">{L('Loading the map…', 'Φόρτωση του χάρτη…')}</p>}>
+    <>
       <MapView {...props} />
-    </Suspense>
+      <p className="map-note">{L(networkSources.en, networkSources.el)}{' '}
+        <a href="https://www.openstreetmap.org/copyright">{L('Data license', 'Άδεια δεδομένων')}</a>
+      </p>
+    </>
   )
 }
 
@@ -26,16 +26,17 @@ const locateErrors = (error: LocateError) => error === 'denied'
   : L('Your location is not available right now. Choose a station or search for a place.',
     'Η τοποθεσία σου δεν είναι διαθέσιμη αυτή τη στιγμή. Διάλεξε σταθμό ή αναζήτησε μέρος.')
 
-export function stationProblems(planner: Planner, id: string, live: LiveState | null) {
-  if (!live) return { closed: false, stepFree: true, out: [] as string[] }
+function stationProblems(planner: Planner, id: string, live: LiveState | null) {
+  if (!live || !planner.station(id)?.live) return { closed: false, out: [] as string[] }
   const out = planner.topology.equipment.filter(item => item.station === id && live.equipmentOut.includes(item.id))
-  return { closed: id in live.closed, stepFree: planner.stepFreeAt(id, live), out: out.map(item => equipmentLabel(item.label)) }
+  return { closed: id in live.closed, out: out.map(item => equipmentLabel(item.label)) }
 }
 
 export function mapStations(planner: Planner, live: LiveState | null): MapStation[] {
   return planner.topology.stations.map(station => {
     const problems = stationProblems(planner, station.id, live)
-    return { id: station.id, name: stationName(station), lat: station.lat, lon: station.lon, warn: problems.closed || problems.out.length > 0 }
+    return { id: station.id, name: stationName(station), lat: station.lat, lon: station.lon,
+      live: station.live === true, warn: problems.closed || problems.out.length > 0 }
   })
 }
 
@@ -47,21 +48,23 @@ export function mapLines(planner: Planner): MapLine[] {
 }
 
 function StationState({ planner, id, live }: { planner: Planner; id: string; live: LiveState | null }) {
+  if (!planner.station(id)?.live || !live) return <span>{L('No live lift data', 'Δεν υπάρχουν ζωντανά δεδομένα ανελκυστήρων')}</span>
   const problems = stationProblems(planner, id, live)
-  if (!live) return <span>{L('Status unknown', 'Άγνωστη κατάσταση')}</span>
   if (problems.closed) return <span className="status status-warning"><b aria-hidden="true">!</b> {L('Closed', 'Κλειστός')}</span>
+  const liftStatus = planner.liftStatus(id, live)
   return <>
-    <span className={`status ${problems.stepFree ? 'status-ok' : 'status-warning'}`}>
-      <b aria-hidden="true">{problems.stepFree ? '✓' : '!'}</b> {problems.stepFree
-        ? L('Step-free access now', 'Πρόσβαση χωρίς σκαλιά τώρα') : L('No step-free access now', 'Χωρίς πρόσβαση χωρίς σκαλιά τώρα')}
-    </span>
+    {liftStatus === 'unknown' ? <span>{L('Lift status unavailable', 'Η κατάσταση ανελκυστήρων δεν είναι διαθέσιμη')}</span>
+      : <span className={`status ${liftStatus === 'working' ? 'status-ok' : 'status-warning'}`}>
+        {liftStatus === 'working' ? L('Simulated lifts working', 'Οι ανελκυστήρες λειτουργούν στην προσομοίωση')
+          : L('Simulated lift outage', 'Βλάβη ανελκυστήρα στην προσομοίωση')}
+      </span>}
     {problems.out.length > 0 && <span>{L('Out of service', 'Εκτός λειτουργίας')}: {problems.out.join(', ')}</span>}
   </>
 }
 
 // "Where am I, and which station is closest?" Uses the device location only when the rider asks.
 export function NearbyStations({ planner, live, onBoard, onPlanFrom }: {
-  planner: Planner | null
+  planner: Planner
   live: LiveState | null
   onBoard: (id: string) => void
   onPlanFrom: (place: Place) => void
@@ -70,19 +73,24 @@ export function NearbyStations({ planner, live, onBoard, onPlanFrom }: {
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const heading = useRef<HTMLHeadingElement>(null)
+  const locationRequest = useRef<AbortController | null>(null)
+  useEffect(() => () => locationRequest.current?.abort(), [])
 
   async function findMe() {
+    const request = new AbortController()
+    locationRequest.current = request
     setBusy(true)
     setMessage(L('Finding your location…', 'Εντοπισμός της τοποθεσίας σου…'))
     try {
       const found = await locate()
+      if (request.signal.aborted) return
       setPlace(found)
       setMessage(L(`Found your location, accurate to about ${Math.round(found.accuracy)} m.`,
         `Βρέθηκε η τοποθεσία σου, με ακρίβεια περίπου ${Math.round(found.accuracy)} m.`))
     } catch (error) {
-      setMessage(locateErrors(error as LocateError))
+      if (!request.signal.aborted) setMessage(locateErrors(error as LocateError))
     } finally {
-      setBusy(false)
+      if (!request.signal.aborted) setBusy(false)
     }
   }
 
@@ -90,7 +98,7 @@ export function NearbyStations({ planner, live, onBoard, onPlanFrom }: {
     if (place) heading.current?.focus({ preventScroll: false })
   }, [place])
 
-  const nearest = planner && place ? planner.nearest(place, 4) : []
+  const nearest = place ? planner.nearest(place, 4) : []
   const far = nearest.length > 0 && nearest[0].meters > 20000
   return (
     <section className="section-block nearby" aria-labelledby="nearby-title">
@@ -98,21 +106,22 @@ export function NearbyStations({ planner, live, onBoard, onPlanFrom }: {
       <p>{L('Doko uses your location only when you ask, and only on this device. The walking-direction links open Google Maps with your location and the station.',
         'Το Doko χρησιμοποιεί την τοποθεσία σου μόνο όταν το ζητήσεις, και μόνο σε αυτή τη συσκευή. Οι σύνδεσμοι για οδηγίες με τα πόδια ανοίγουν τους Χάρτες Google με την τοποθεσία σου και τον σταθμό.')}</p>
       <div className="button-row">
-        <button className="button" disabled={busy || !planner} onClick={() => void findMe()} type="button">{L('Use my location', 'Χρήση της τοποθεσίας μου')}</button>
-        <button className="button secondary" disabled={!planner} type="button" onClick={() => {
+        <button className="button" disabled={busy} onClick={() => void findMe()} type="button">{L('Use my location', 'Χρήση της τοποθεσίας μου')}</button>
+        <button className="button secondary" type="button" onClick={() => {
+          locationRequest.current?.abort()
+          setBusy(false)
           setPlace(samplePlace)
           setMessage(L('Showing stations near Syntagma Square, a sample location in central Athens.',
             'Σταθμοί κοντά στην Πλατεία Συντάγματος, ένα δείγμα τοποθεσίας στο κέντρο της Αθήνας.'))
         }}>{L('Try a sample location', 'Δοκίμασε ένα δείγμα τοποθεσίας')}</button>
       </div>
-      {!planner && <p>{L('Waiting for the network map from the Doko server.', 'Αναμονή για τον χάρτη του δικτύου από τον server του Doko.')}</p>}
       <p role="status" className={message ? undefined : 'sr-only'}>{message}</p>
-      {planner && place && <>
+      {place && <>
         <h3 ref={heading} tabIndex={-1}>{'accuracy' in place && place.accuracy !== undefined
           ? L('Closest to you', 'Πιο κοντά σου') : L(`Closest to ${place.name}`, `Πιο κοντά: ${place.name}`)}</h3>
-        {far && <p className="feed-alert">{L('You are far from Doko’s simulated Athens network. Try the sample location.',
-          'Είσαι μακριά από το προσομοιωμένο δίκτυο του Doko στην Αθήνα. Δοκίμασε το δείγμα τοποθεσίας.')}</p>}
-        <ol className="data-list">{nearest.map(({ station, meters }) => (
+        {far && <p className="feed-alert">{L('The nearest station in the Athens trip planner is over 20 km away. Try the sample location.',
+          'Ο κοντινότερος σταθμός στον σχεδιαστή διαδρομών της Αθήνας απέχει πάνω από 20 χλμ. Δοκίμασε το δείγμα τοποθεσίας.')}</p>}
+        <ol className="data-list" role="list">{nearest.map(({ station, meters }) => (
           <li key={station.id}>
             <b>{stationName(station)}</b>
             <span>{distanceText(meters)}, {L('about', 'περίπου')} {minutesText(walkSeconds(meters))} {L('on foot', 'με τα πόδια')} · {station.lines.join(', ')}</span>
@@ -128,7 +137,7 @@ export function NearbyStations({ planner, live, onBoard, onPlanFrom }: {
           </li>
         ))}</ol>
         <button className="button full" onClick={() => onPlanFrom(place)} type="button">{L('Plan a trip from here', 'Σχεδίασε διαδρομή από εδώ')}</button>
-        <LazyMap
+        <TransitMap
           label={L(`Map of the stations nearest to ${place.name}`, `Χάρτης με τους σταθμούς πιο κοντά: ${place.name}`)}
           lines={mapLines(planner)}
           onStation={onBoard}
@@ -142,10 +151,11 @@ export function NearbyStations({ planner, live, onBoard, onPlanFrom }: {
 
 type Choice = { key: string; place: Place | null }
 
-function PlacePicker({ label, purpose, planner, value, onChange }: {
+function PlacePicker({ label, purpose, planner, stations, value, onChange }: {
   label: string
   purpose: string
   planner: Planner
+  stations: NetStation[]
   value: Choice
   onChange: (choice: Choice) => void
 }) {
@@ -153,25 +163,30 @@ function PlacePicker({ label, purpose, planner, value, onChange }: {
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<Place[]>([])
   const [message, setMessage] = useState('')
-  const search = useRef<AbortController | null>(null)
-  useEffect(() => () => search.current?.abort(), [])
+  const pending = useRef<AbortController | null>(null)
+  useEffect(() => () => pending.current?.abort(), [])
 
   async function choose(key: string) {
+    pending.current?.abort()
+    setMessage('')
     if (key === 'me') {
+      const request = new AbortController()
+      pending.current = request
       onChange({ key, place: null })
       setMessage(L('Finding your location…', 'Εντοπισμός της τοποθεσίας σου…'))
       try {
         const found = await locate()
+        if (request.signal.aborted) return
         onChange({ key, place: found })
         setMessage(L(`Using your location, accurate to about ${Math.round(found.accuracy)} m.`,
           `Χρησιμοποιείται η τοποθεσία σου, με ακρίβεια περίπου ${Math.round(found.accuracy)} m.`))
       } catch (error) {
+        if (request.signal.aborted) return
         onChange({ key: '', place: null })
         setMessage(locateErrors(error as LocateError))
       }
       return
     }
-    setMessage('')
     if (key === 'custom') return
     if (key === 'sample') return onChange({ key, place: samplePlace })
     if (key.startsWith('search:')) return onChange({ key, place: results[Number(key.slice(7))] ?? null })
@@ -183,9 +198,10 @@ function PlacePicker({ label, purpose, planner, value, onChange }: {
     const text = query.trim()
     if (text.length < 3) return setMessage(L('Type at least 3 letters of a street, square or place.',
       'Γράψε τουλάχιστον 3 γράμματα από δρόμο, πλατεία ή μέρος.'))
-    search.current?.abort()
+    pending.current?.abort()
+    if (value.key === 'me' && !value.place) onChange({ key: '', place: null })
     const controller = new AbortController()
-    search.current = controller
+    pending.current = controller
     setMessage(L('Searching OpenStreetMap…', 'Αναζήτηση στο OpenStreetMap…'))
     try {
       const found = await searchPlaces(text, controller.signal)
@@ -204,7 +220,7 @@ function PlacePicker({ label, purpose, planner, value, onChange }: {
   return (
     <fieldset className="place-picker">
       <legend>{label}</legend>
-      <label htmlFor={id + 'choice'}>{L('Station or place', 'Σταθμός ή μέρος')}</label>
+      <label htmlFor={id + 'choice'}>{L('Station or place', 'Σταθμός ή μέρος')}<span className="sr-only"> ({label})</span></label>
       <select id={id + 'choice'} value={value.key} onChange={event => void choose(event.target.value)}>
         <option value="">{L('Choose…', 'Διάλεξε…')}</option>
         <option value="me">{L('My location', 'Η τοποθεσία μου')}</option>
@@ -214,12 +230,12 @@ function PlacePicker({ label, purpose, planner, value, onChange }: {
           {results.map((place, index) => <option key={index} value={'search:' + index}>{place.name}</option>)}
         </optgroup>}
         <optgroup label={L('Stations', 'Σταθμοί')}>
-          {planner.topology.stations.map(station => (
+          {stations.map(station => (
             <option key={station.id} value={'station:' + station.id}>{stationName(station)} · {station.lines.join(', ')}</option>
           ))}
         </optgroup>
       </select>
-      <label htmlFor={id + 'search'}>{L('Or search for an address in Athens', 'Ή αναζήτησε διεύθυνση στην Αθήνα')}</label>
+      <label htmlFor={id + 'search'}>{L('Or search for an address in Athens', 'Ή αναζήτησε διεύθυνση στην Αθήνα')}<span className="sr-only"> ({label})</span></label>
       <div className="search-row">
         <input autoComplete="street-address" id={id + 'search'} onChange={event => setQuery(event.target.value)}
           onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); void runSearch() } }}
@@ -235,7 +251,7 @@ function PlacePicker({ label, purpose, planner, value, onChange }: {
 
 function IssueList({ issues }: { issues: Issue[] }) {
   return (
-    <ul className="issue-list">{issues.map(issue => (
+    <ul className="issue-list" role="list">{issues.map(issue => (
       <li key={issue.key}>
         <span className={`status ${issue.severity === 'blocks' ? 'status-warning' : 'status-caution'}`}>
           <b aria-hidden="true">!</b> {issue.severity === 'blocks'
@@ -247,8 +263,23 @@ function IssueList({ issues }: { issues: Issue[] }) {
   )
 }
 
-function Steps({ planner, route }: { planner: Planner; route: Route }) {
-  const steps: ReactNode[] = route.legs.map((leg, index) => {
+function stepAccess(planner: Planner, leg: Route['legs'][number], live: LiveState | null) {
+  if (leg.kind === 'walk') return leg.meters >= 1
+    ? L('Step-free walking path unverified.', 'Η πρόσβαση χωρίς σκαλιά στη διαδρομή πεζοπορίας δεν έχει επιβεβαιωθεί.') : ''
+  const stations = [leg.from, leg.to].map(id => {
+    const name = planner.name(id)
+    const status = planner.liftStatus(id, live)
+    if (status === 'working') return L(`${name} has no simulated lift outage.`, `${name}: καμία βλάβη ανελκυστήρα στην προσομοίωση.`)
+    if (status === 'out') return L(`${name} has a simulated lift outage.`, `${name}: βλάβη ανελκυστήρα στην προσομοίωση.`)
+    return L(`Lift status unavailable at ${name}.`, `${name}: η κατάσταση ανελκυστήρων δεν είναι διαθέσιμη.`)
+  })
+  const access = leg.kind === 'ride' ? L('Step-free boarding unverified.', 'Η επιβίβαση χωρίς σκαλιά δεν έχει επιβεβαιωθεί.')
+    : L('Step-free transfer path unverified.', 'Η μετεπιβίβαση χωρίς σκαλιά δεν έχει επιβεβαιωθεί.')
+  return [...stations, access].join(' ')
+}
+
+function Steps({ planner, route, access, live }: { planner: Planner; route: Route; access: boolean; live: LiveState | null }) {
+  const steps = route.legs.map((leg, index) => {
     if (leg.kind === 'walk') {
       const first = index === 0
       const last = index === route.legs.length - 1
@@ -269,40 +300,48 @@ function Steps({ planner, route }: { planner: Planner; route: Route }) {
           'για αυτό το βήμα στους Χάρτες Google (ανοίγει σε νέα καρτέλα)')}</span></a></>
     }
     if (leg.kind === 'ride') {
+      const service = planner.line(leg.line)
       const line = planner.lineName(leg.line)
-      return L(`Take ${line} from ${planner.name(leg.from)} to ${planner.name(leg.to)}: wait about ${
-        minutesText(leg.wait)}, ride ${minutesText(leg.seconds)}.`,
-      `Πάρε ${line} από ${planner.name(leg.from)} προς ${planner.name(leg.to)}: αναμονή περίπου ${
-        minutesText(leg.wait)}, διαδρομή ${minutesText(leg.seconds)}.`)
+      const terminal = service && towards(service, leg.from, leg.to)
+      const direction = service?.id === 'A4' && terminal === 'magoula' ? L('Kiato', 'Κιάτο')
+        : terminal ? planner.name(terminal) : ''
+      const platform = service?.mode === 'bus' ? L('bus stop', 'στάση λεωφορείου') : L('platform', 'αποβάθρα')
+      const access = leg.access ? L(`Walk to the ${platform} at ${planner.name(leg.from)}, about ${minutesText(leg.access)}. `,
+        `Περπάτησε προς ${platform} στον σταθμό ${planner.name(leg.from)}, περίπου ${minutesText(leg.access)}. `) : ''
+      const bound = direction ? L(` towards ${direction}`, ` με κατεύθυνση ${direction}`) : ''
+      return access + L(`Take ${line}${bound} from ${planner.name(leg.from)}. Wait about ${minutesText(leg.wait)}, then ride ${minutesText(leg.seconds)} to ${planner.name(leg.to)}.`,
+        `Πάρε ${line}${bound} από ${planner.name(leg.from)}. Περίμενε περίπου ${minutesText(leg.wait)} και κατέβα στον σταθμό ${planner.name(leg.to)} μετά από ${minutesText(leg.seconds)}.`)
     }
     return L(`Walk the transfer from ${planner.name(leg.from)} to ${planner.name(leg.to)}, about ${minutesText(leg.seconds)}.`,
       `Μετεπιβίβαση με τα πόδια από ${planner.name(leg.from)} προς ${planner.name(leg.to)}, περίπου ${minutesText(leg.seconds)}.`)
   })
-  return <ol className="steps">{steps.map((step, index) => <li key={index}>{step}</li>)}</ol>
+  return <ol className="steps">{steps.map((step, index) => {
+    const evidence = access && stepAccess(planner, route.legs[index], live)
+    return <li key={index}>{step}{evidence && <div className="setting-note">{evidence}</div>}</li>
+  })}</ol>
 }
 
 function routePaths(planner: Planner, route: Route): MapPath[] {
   const at = (id: string) => planner.station(id)!
   return route.legs.map(leg => {
     if (leg.kind === 'walk') return { walk: true, color: '#000000', points: [[leg.from.lat, leg.from.lon], [leg.to.lat, leg.to.lon]] }
-    const from = at(leg.from)
-    const to = at(leg.to)
+    const line = leg.kind === 'ride' ? planner.line(leg.line) : undefined
+    const from = line?.stations.indexOf(leg.from) ?? -1
+    const to = line?.stations.indexOf(leg.to) ?? -1
+    const stops = line && from >= 0 && to >= 0
+      ? line.stations.slice(Math.min(from, to), Math.max(from, to) + 1) : [leg.from, leg.to]
     return {
       walk: leg.kind === 'transfer',
-      color: leg.kind === 'ride' ? planner.line(leg.line)?.color ?? '#000000' : '#000000',
-      points: [[from.lat, from.lon], [to.lat, to.lon]],
+      color: line?.color ?? '#000000',
+      points: stops.map(id => [at(id).lat, at(id).lon]),
     }
   })
 }
 
-function stepFreeNow(issues: Issue[], needs: Needs) {
-  return needs.stepFree && !issues.some(issue => issue.severity === 'blocks')
-}
-
 export function TripPlannerView(props: {
-  planner: Planner | null
+  planner: Planner
   plan: TripPlan | null
-  live: LiveState | null
+  live: LiveState
   current: boolean
   needs: Needs
   setStepFree: (stepFree: boolean) => void
@@ -331,11 +370,6 @@ export function TripPlannerView(props: {
     }
   }, [plan])
 
-  if (!planner) {
-    return <section className="trip-card"><h2>{L('Plan a trip', 'Σχεδίασε διαδρομή')}</h2>
-      <p>{L('Waiting for the network map from the Doko server.', 'Αναμονή για τον χάρτη του δικτύου από τον server του Doko.')}</p></section>
-  }
-
   function submit() {
     if (!from.place || !to.place) return setError(L('Choose where you start and where you are going.', 'Διάλεξε από πού ξεκινάς και πού πας.'))
     if (distance(from.place, to.place) < 30) return setError(L('The start and the destination are the same place.',
@@ -349,6 +383,8 @@ export function TripPlannerView(props: {
   const usualAffected = plan && plan.usual && plan.usualIssues.length > 0
   const rerouted = usualAffected && fastest && fastest.route.signature !== plan.usual!.signature
   const lifts = planner.topology.equipment.filter(item => item.type === 'elevator' || item.type === 'ramp_lift')
+  const stations = [...planner.topology.stations].sort((a, b) => stationName(a).localeCompare(stationName(b), locale()))
+  const stopped = planner.notRunning(live)
   const toggleDemo = (kind: 'equipment' | 'closed', id: string) => {
     const list = props.demo[kind]
     props.setDemo({ ...props.demo, [kind]: list.includes(id) ? list.filter(item => item !== id) : [...list, id] })
@@ -357,23 +393,29 @@ export function TripPlannerView(props: {
   return <>
     <section className="trip-card" aria-labelledby="plan-title">
       <h2 id="plan-title">{L('Where are you going?', 'Πού πας;')}</h2>
-      <p>{L('Doko checks lifts, closures and breakdowns on every route as they happen, including changes that stations only announce over the speakers.',
-        'Το Doko ελέγχει ανελκυστήρες, κλεισίματα και βλάβες σε κάθε διαδρομή τη στιγμή που συμβαίνουν, ακόμα και όσα οι σταθμοί ανακοινώνουν μόνο από τα μεγάφωνα.')}</p>
-      <PlacePicker label={L('From', 'Από')} purpose={L('for the start', 'για την αφετηρία')} onChange={setFrom} planner={planner} value={from} />
-      <PlacePicker label={L('To', 'Προς')} purpose={L('for the destination', 'για τον προορισμό')} onChange={setTo} planner={planner} value={to} />
+      <p>{L('Routes include the Athens metro, tram, suburban rail and airport express buses. Waits, walking times and service hours are approximate.',
+        'Οι διαδρομές περιλαμβάνουν μετρό, τραμ, Προαστιακό και λεωφορεία εξπρές αεροδρομίου. Οι χρόνοι αναμονής και πεζοπορίας και τα ωράρια είναι κατά προσέγγιση.')}</p>
+      <p>{L('Step-free planning avoids reported barriers in the demo. Walking paths, boarding and stops without lift data have unverified access.',
+        'Ο σχεδιασμός χωρίς σκαλιά αποφεύγει τα εμπόδια που αναφέρει η επίδειξη. Η πρόσβαση στις διαδρομές πεζοπορίας, στην επιβίβαση και στις στάσεις χωρίς δεδομένα ανελκυστήρων δεν έχει επιβεβαιωθεί.')}</p>
+      <PlacePicker label={L('From', 'Από')} purpose={L('for the start', 'για την αφετηρία')} onChange={setFrom} planner={planner} stations={stations} value={from} />
+      <PlacePicker label={L('To', 'Προς')} purpose={L('for the destination', 'για τον προορισμό')} onChange={setTo} planner={planner} stations={stations} value={to} />
       <button aria-pressed={needs.stepFree} className="toggle-row" onClick={() => props.setStepFree(!needs.stepFree)} type="button">
         <span>{L('I need step-free routes (lifts and ramps)', 'Χρειάζομαι διαδρομές χωρίς σκαλιά (ανελκυστήρες και ράμπες)')}</span>
         <span aria-hidden="true" className={`switch ${needs.stepFree ? 'on' : ''}`}><span /></span>
       </button>
       <button className="button full" onClick={submit} type="button">{L('Find routes', 'Βρες διαδρομές')}</button>
       <p role="status" className={error ? 'feed-alert' : 'sr-only'}>{error}</p>
+      {stopped.length > 0 && <details>
+        <summary>{L('Lines outside service hours (Athens time)', 'Γραμμές εκτός ωραρίου (ώρα Αθήνας)')}</summary>
+        <ul>{stopped.map(line => <li key={line.id}>{planner.lineName(line.id)} · {hoursText(line, language())}</li>)}</ul>
+      </details>}
     </section>
 
     {plan && <section className="section-block" aria-labelledby="routes-title">
       <h2 id="routes-title" ref={resultsHeading} tabIndex={-1}>{L(`Routes from ${plan.from.name} to ${plan.to.name}`,
         `Διαδρομές από ${plan.from.name} προς ${plan.to.name}`)}</h2>
-      {!current && <p className="feed-alert">{L('Doko cannot confirm the current status of lifts and stations. These routes use the last status it received.',
-        'Το Doko δεν μπορεί να επιβεβαιώσει την τρέχουσα κατάσταση ανελκυστήρων και σταθμών. Οι διαδρομές βασίζονται στην τελευταία κατάσταση που έλαβε.')}</p>}
+      {!current && <p className="feed-alert">{L('Live lift and station status is unavailable. Access conditions may differ from these estimates.',
+        'Η ζωντανή κατάσταση ανελκυστήρων και σταθμών δεν είναι διαθέσιμη. Οι συνθήκες πρόσβασης μπορεί να διαφέρουν από τις εκτιμήσεις.')}</p>}
       {(props.demo.equipment.length > 0 || props.demo.closed.length > 0) && (
         <p className="feed-alert">{L('Demo faults are on. They change only these routes, on this device.',
           'Οι βλάβες επίδειξης είναι ενεργές. Αλλάζουν μόνο αυτές τις διαδρομές, σε αυτή τη συσκευή.')}</p>
@@ -383,33 +425,36 @@ export function TripPlannerView(props: {
           <h3>{L('Your usual route is affected', 'Η συνηθισμένη διαδρομή σου επηρεάζεται')}</h3>
           <IssueList issues={plan.usualIssues} />
           <p>{rerouted
-            ? L(`Doko suggests another route${needs.stepFree ? ' that is step-free now' : ''}: option 1 below.`,
-              `Το Doko προτείνει άλλη διαδρομή${needs.stepFree ? ' χωρίς σκαλιά τώρα' : ''}: την επιλογή 1 παρακάτω.`)
+            ? L('Doko suggests the alternate route shown as option 1 below.', 'Το Doko προτείνει την εναλλακτική διαδρομή στην επιλογή 1 παρακάτω.')
             : plan.options.length ? L('There is no better route right now. Allow extra time.', 'Δεν υπάρχει καλύτερη διαδρομή αυτή τη στιγμή. Υπολόγισε επιπλέον χρόνο.')
               : L('Doko found no other route.', 'Το Doko δεν βρήκε άλλη διαδρομή.')}
             {' '}{L('Stations often announce changes like these only over the speakers.', 'Οι σταθμοί συχνά ανακοινώνουν τέτοιες αλλαγές μόνο από τα μεγάφωνα.')}</p>
         </div>
       )}
       {!plan.options.length ? <div className="trip-warning">
-        <h3>{needs.stepFree ? L('No step-free route right now', 'Καμία διαδρομή χωρίς σκαλιά αυτή τη στιγμή')
+        <h3>{needs.stepFree ? L('No route found with the step-free filter', 'Δεν βρέθηκε διαδρομή με το φίλτρο πρόσβασης χωρίς σκαλιά')
           : L('No route right now', 'Καμία διαδρομή αυτή τη στιγμή')}</h3>
-        <p>{needs.stepFree
-          ? L('Every route on Doko’s network passes a closed station or a lift that is out of service.',
-            'Κάθε διαδρομή στο δίκτυο του Doko περνά από κλειστό σταθμό ή από ανελκυστήρα εκτός λειτουργίας.')
-          : L('Every route on Doko’s network passes a closed station or a line that is not running.',
-            'Κάθε διαδρομή στο δίκτυο του Doko περνά από κλειστό σταθμό ή από γραμμή που δεν λειτουργεί.')} {L(
-            'Try again later, or check other ways to get there in Google Maps or with a taxi.',
-            'Δοκίμασε ξανά αργότερα, ή δες άλλους τρόπους στους Χάρτες Google ή με ταξί.')}</p>
-      </div> : <ol className="route-list">{plan.options.map(({ route, issues }, index) => {
+        <p>{L('Try different stops, or check other transport options in Google Maps.',
+          'Δοκίμασε διαφορετικές στάσεις ή δες άλλες επιλογές μετακίνησης στους Χάρτες Google.')}</p>
+      </div> : <ol className="route-list" role="list">{plan.options.map(({ route, issues }, index) => {
         const following = followed === route.signature
+        const fare = routeFare(route, id => planner.line(id))
+        const accessBlocked = issues.some(issue => issue.severity === 'blocks')
         return (
           <li key={route.signature}>
             <h3>{L('Option', 'Επιλογή')} {index + 1} · {L('about', 'περίπου')} {minutesText(route.seconds)}</h3>
-            {needs.stepFree && (stepFreeNow(issues, needs)
-              ? <span className="status status-ok"><b aria-hidden="true">✓</b> {L('Step-free now', 'Χωρίς σκαλιά τώρα')}</span>
-              : <span className="status status-warning"><b aria-hidden="true">!</b> {L('Not step-free now', 'Όχι χωρίς σκαλιά τώρα')}</span>)}
-            {issues.length > 0 ? <IssueList issues={issues} /> : <p>{L('Nothing on this route is affected now.', 'Τίποτα σε αυτή τη διαδρομή δεν επηρεάζεται τώρα.')}</p>}
-            <Steps planner={planner} route={route} />
+            {fare ? <>
+              <p>{L(`Estimated fare: ${euro(fare.full)} full, ${euro(fare.reduced)} reduced`,
+                `Εκτιμώμενο κόμιστρο: ${euro(fare.full)} κανονικό, ${euro(fare.reduced)} μειωμένο`)}
+                {' '}({fare.parts.map(part => L(part.en, part.el)).join(' + ')})</p>
+              {fare.note && <p>{L(fare.note.en, fare.note.el)}</p>}
+            </> : <p>{L('Walking only · no fare', 'Μόνο με τα πόδια · χωρίς κόμιστρο')}</p>}
+            {needs.stepFree && (accessBlocked
+              ? <span className="status status-warning"><b aria-hidden="true">!</b> {L('Step-free access blocked', 'Η πρόσβαση χωρίς σκαλιά εμποδίζεται')}</span>
+              : <p>{L('Step-free access is unverified. Check the access information for each step.',
+                'Η πρόσβαση χωρίς σκαλιά δεν έχει επιβεβαιωθεί. Δες τις πληροφορίες πρόσβασης για κάθε βήμα.')}</p>)}
+            {issues.length > 0 && <IssueList issues={issues} />}
+            <Steps planner={planner} route={route} access={needs.stepFree} live={current ? live : null} />
             <button aria-pressed={following} className="toggle-row" onClick={() => props.onFollow(following ? null : route)} type="button">
               <span>{L('Alert me if this route changes', 'Ειδοποίησέ με αν αλλάξει αυτή η διαδρομή')}<span className="sr-only"> ({L('option', 'επιλογή')} {index + 1})</span></span>
               <span aria-hidden="true" className={`switch ${following ? 'on' : ''}`}><span /></span>
@@ -426,8 +471,9 @@ export function TripPlannerView(props: {
         {L('Compare with Google Maps', 'Σύγκρινε με τους Χάρτες Google')}<span className="sr-only"> ({L('opens in a new tab', 'ανοίγει σε νέα καρτέλα')})</span></a>. {L(
           'Google Maps does not know Doko’s live lift and station status. Google Maps links send both places to Google.',
           'Οι Χάρτες Google δεν ξέρουν τη ζωντανή κατάσταση ανελκυστήρων και σταθμών του Doko. Οι σύνδεσμοι στέλνουν και τα δύο μέρη στην Google.')}</p>
-      <LazyMap
-        label={L(`Map of option 1 from ${plan.from.name} to ${plan.to.name}`, `Χάρτης της επιλογής 1 από ${plan.from.name} προς ${plan.to.name}`)}
+      <TransitMap
+        label={fastest ? L(`Map of option 1 from ${plan.from.name} to ${plan.to.name}`, `Χάρτης της επιλογής 1 από ${plan.from.name} προς ${plan.to.name}`)
+          : L('Map of the start and destination', 'Χάρτης της αφετηρίας και του προορισμού')}
         lines={mapLines(planner)}
         onStation={props.onBoard}
         paths={fastest ? routePaths(planner, fastest.route) : []}
@@ -454,7 +500,7 @@ export function TripPlannerView(props: {
       </fieldset>
       <fieldset>
         <legend>{L('Closed stations', 'Κλειστοί σταθμοί')}</legend>
-        {planner.topology.stations.map(station => (
+        {stations.filter(station => station.live).map(station => (
           <label className="check" key={station.id}>
             <input checked={props.demo.closed.includes(station.id)} onChange={() => toggleDemo('closed', station.id)} type="checkbox" />
             {stationName(station)}

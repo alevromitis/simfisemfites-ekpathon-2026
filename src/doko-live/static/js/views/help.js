@@ -68,13 +68,11 @@ export async function render(ctx) {
         h('div', {}, h('h3', {}, t(title)), h('p', {}, t(does)),
           h('a', { href, class: 'chain-link' }, t(page), ' ', icon('→'))))))));
 
-  // 5. limits, including what to do in an emergency (verified: civilprotection.gov.gr FAQ, Oct 2024)
+  // 5. limits
   root.append(section(t('helpLimitsTitle'), { id: 'help-limits' },
     h('ul', { class: 'plain-list help-limits' },
       h('li', {}, icon('ℹ'), ' ', t(demoData ? 'helpLimitData_s' : 'helpLimitData')),
-      h('li', {}, icon('📱'), ' ', t('helpLimitOpen')),
-      h('li', { class: 'help-112' }, icon('🆘'), ' ', h('strong', {}, t('helpLimit112')),
-        h('span', { class: 'hint help-src' }, ' ', t('helpLimit112Src'))))));
+      h('li', {}, icon('📱'), ' ', t('helpLimitOpen')))));
 
   // 6. make it yours
   root.append(section(t('helpYoursTitle'), { id: 'help-yours' },

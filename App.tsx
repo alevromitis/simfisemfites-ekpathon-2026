@@ -1,19 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
-  clockTime, createProviderClock, disablePush, needsHomeScreen, notificationState, readSaved, requestNotifications,
-  showSystemNotification, syncPush, useWakeLock, writeSaved, type ProviderClock, type PushState, type PushWatch,
+  clockTime, createProviderClock, disablePush, needsHomeScreen, notificationState, preparePush, readSaved, requestNotifications,
+  showSystemNotification, subscribeToPush, syncPush, useWakeLock, writeSaved,
+  type ProviderClock, type PushSetup, type PushState, type PushWatch,
 } from './alerts'
 import type { Place } from './geo'
 import { normalDay, Planner, planTrip, withDemoFaults, type Issue, type LiveState, type Route, type Topology } from './planner'
-import { LazyMap, mapLines, mapStations, NearbyStations, TripPlannerView } from './TripPlanner'
+import { mapLines, mapStations, NearbyStations, TransitMap, TripPlannerView } from './TripPlanner'
+import { athensTopology } from './athens-network'
 import { HelpView } from './Help'
 import {
-  alertText, type AlertFacts, equipmentLabel, L, language, locale, reasonText,
+  alertText, type AlertFacts, count, equipmentLabel, L, language, locale, reasonText,
  setLanguage, stationName as localName, type Language,
 } from './i18n'
 import { RiderReports } from './Reports'
+import { ChaosDemo } from './ChaosDemo'
 
-type View = 'home' | 'plan' | 'status' | 'alerts' | 'settings' | 'help'
+type View = 'home' | 'plan' | 'status' | 'alerts' | 'settings' | 'help' | 'demo'
 
 // Functions, not constants: the texts follow the interface language at the time they are read.
 const titles = (): Record<View, string> => ({
@@ -22,7 +25,8 @@ const titles = (): Record<View, string> => ({
   status: L('Station status', 'Κατάσταση σταθμών'),
   alerts: L('Alerts', 'Ειδοποιήσεις'),
   settings: L('Access settings', 'Ρυθμίσεις πρόσβασης'),
-  help: L('Help and 112', 'Βοήθεια και 112'),
+  help: L('Help', 'Βοήθεια'),
+  demo: L('Disruption demo', 'Επίδειξη διαταραχών'),
 })
 
 function Doko({ size = 72 }: { size?: number }) {
@@ -124,6 +128,7 @@ function Toggle({
 
 type Health = {
   provider_registered: boolean
+  provider_session?: string | null
   last_snapshot: number | null
   data_as_of: number | null
   events?: number
@@ -293,6 +298,7 @@ const arrivalPattern = [200, 100, 200]
 const stationAlertTypes = ['station.equipment_fault', 'station.equipment_restored', 'station.closed', 'station.reopened']
 const pushNote = (state: PushState) => ({
   off: '',
+  setup: L('Allow Web Push to receive alerts when Doko is closed.', 'Επίτρεψε τις ειδοποιήσεις push για να φτάνουν όταν το Doko είναι κλειστό.'),
   on: L('Alerts for your watches also reach you when Doko is closed. If your phone is offline, they arrive when it reconnects.',
     'Οι ειδοποιήσεις για όσα παρακολουθείς σε βρίσκουν και όταν το Doko είναι κλειστό. Αν το κινητό σου είναι εκτός σύνδεσης, φτάνουν όταν συνδεθεί ξανά.'),
   unsupported: L('This browser shows notifications only while Doko is open or in the background.',
@@ -320,6 +326,10 @@ async function read<T>(path: string, signal: AbortSignal): Promise<T> {
   return response.json()
 }
 
+function searchText(text: string) {
+  return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/ς/g, 'σ').trim()
+}
+
 function isFresh(snapshot: Snapshot) {
   return snapshot.connected && performance.now() - snapshot.changedAt < staleAfter
 }
@@ -328,84 +338,122 @@ function isFresh(snapshot: Snapshot) {
 // polling recovers after failing, every stream restarts, so it catches up instead of waiting on a dead connection.
 const streamRestarts = new EventTarget()
 
-// Live alerts arrive as pushed stream events. After a disconnect (for example in a metro tunnel) the app first
-// pulls what happened while it was away and hands those events to `onMissed`, so the caller can report them as
-// missed instead of replaying them as live. The stream then continues from the last event the app has seen.
+// Use the same cursor for SSE and HTTP polling. Polling also covers proxies and mobile browsers that keep a
+// stalled stream open. After a connection loss, report the events from the gap together.
 function subscribe(
   params: URLSearchParams,
   receive: (event: StreamEvent) => void,
   onConnection?: (ready: boolean) => void,
   onMissed?: (events: StreamEvent[]) => void,
   startAfter?: number,
+  missedAtStart = false,
 ) {
   let stream: EventSource | undefined
-  let retry: number
+  let timer: number | undefined
   let stopped = false
   let lastId = startAfter ?? -1
-  let attempt = 0
-  const controller = new AbortController()
+  let providerSession: Health['provider_session']
+  let catchingUp = missedAtStart
+  let request: AbortController | undefined
 
-  function reconnect() {
-    onConnection?.(false)
-    retry = window.setTimeout(connect, 2000)
+  function accept(event: StreamEvent) {
+    if (event.id <= lastId) return
+    lastId = event.id
+    receive(event)
   }
 
-  function restart() {
-    if (stopped) return
+  function closeStream() {
     stream?.close()
-    window.clearTimeout(retry)
-    void connect()
+    stream = undefined
   }
 
-  async function connect() {
-    const current = ++attempt
-    try {
-      const latest = (await read<Health>('/health', controller.signal)).events ?? 0
-      if (stopped || current !== attempt) return
-      if (lastId < 0 || latest < lastId) {
-        // A new watch, or the server restarted: start after everything the server already has.
-        lastId = latest
-      } else if (latest > lastId) {
-        const query = new URLSearchParams(params)
-        query.set('since', String(lastId))
-        query.set('limit', '200')
-        const missed = (await read<StreamEvent[]>('/events?' + query, controller.signal)).filter(event => event.id > lastId)
-        if (stopped || current !== attempt) return
-        if (missed.length) {
-          lastId = Math.max(lastId, ...missed.map(event => event.id))
-          onMissed?.(missed)
-        }
-      }
-    } catch {
-      if (!stopped && current === attempt) reconnect()
-      return
-    }
-    if (stopped || current !== attempt) return
-    stream?.close()
+  function openStream() {
+    if (stream || typeof EventSource === 'undefined') return
     const query = new URLSearchParams(params)
     query.set('since', String(lastId))
-    stream = new EventSource(api + '/stream?' + query)
-    stream.onopen = () => onConnection?.(true)
-    stream.onerror = () => {
-      stream?.close()
-      if (!stopped) reconnect()
+    const source = new EventSource(api + '/stream?' + query)
+    stream = source
+    source.onerror = () => {
+      if (stream === source) closeStream()
     }
-    stream.addEventListener('doko', (message: MessageEvent<string>) => {
-      const event: StreamEvent = JSON.parse(message.data)
-      if (event.id <= lastId) return
-      lastId = event.id
-      receive(event)
+    source.addEventListener('doko', (message: MessageEvent<string>) => {
+      if (stream === source) accept(JSON.parse(message.data))
     })
   }
 
-  void connect()
+  async function poll() {
+    if (stopped || request) return
+    window.clearTimeout(timer)
+    const controller = new AbortController()
+    request = controller
+    const timeout = window.setTimeout(() => controller.abort(), 4500)
+    try {
+      const health = await read<Health>('/health', controller.signal)
+      if (stopped) return
+      if (!health.provider_registered) throw new Error('Provider unavailable')
+      const latest = health.events ?? 0
+      if (lastId < 0 || latest < lastId) {
+        closeStream()
+        lastId = latest
+      } else if (providerSession !== undefined && health.provider_session !== providerSession) {
+        closeStream()
+      }
+      providerSession = health.provider_session
+      if (latest > lastId) {
+        const query = new URLSearchParams(params)
+        query.set('since', String(lastId))
+        query.set('limit', '500')
+        const events = await read<StreamEvent[]>('/events?' + query, controller.signal)
+        if (stopped) return
+        if (catchingUp && onMissed) {
+          const missed = events.filter(event => event.id > lastId)
+          if (missed.length) {
+            lastId = missed[missed.length - 1].id
+            onMissed(missed)
+          }
+        } else {
+          events.forEach(accept)
+        }
+        // The health cursor also covers unrelated events the filtered pull did not return.
+        lastId = Math.max(lastId, latest)
+      }
+      catchingUp = false
+      onConnection?.(true)
+      openStream()
+    } catch {
+      if (stopped) return
+      closeStream()
+      catchingUp = true
+      onConnection?.(false)
+    } finally {
+      request = undefined
+      window.clearTimeout(timeout)
+      if (!stopped) timer = window.setTimeout(poll, 4000)
+    }
+  }
+
+  function restart() {
+    catchingUp = true
+    closeStream()
+    void poll()
+  }
+
+  function resume() {
+    if (document.visibilityState === 'visible') void poll()
+  }
+
+  void poll()
   streamRestarts.addEventListener('restart', restart)
+  document.addEventListener('visibilitychange', resume)
+  window.addEventListener('online', resume)
   return () => {
     stopped = true
     streamRestarts.removeEventListener('restart', restart)
-    controller.abort()
-    stream?.close()
-    window.clearTimeout(retry)
+    document.removeEventListener('visibilitychange', resume)
+    window.removeEventListener('online', resume)
+    request?.abort()
+    closeStream()
+    window.clearTimeout(timer)
   }
 }
 
@@ -460,7 +508,7 @@ function useNetwork(stationId: string) {
       try {
         const health = await read<Health>('/health', signal)
         if (stopped) return
-        clock.current?.sample(health.data_as_of)
+        clock.current?.sample(health.data_as_of, health.provider_session)
         const timestamp = health.last_snapshot ?? 0
         const previous = snapshot.current
         const changedAt = previous.timestamp && timestamp > previous.timestamp
@@ -564,23 +612,33 @@ export default function App() {
     const saved = readSaved('doko.station')
     return typeof saved === 'string' ? saved : ''
   })
+  const [stationQuery, setStationQuery] = useState('')
+  const stationSearch = useRef<HTMLInputElement>(null)
   const [vehicleId, setVehicleId] = useState('')
   const [monitoring, setMonitoring] = useState(false)
+  const arrivalStart = useRef<number | undefined>(undefined)
   const [watchStation, setWatchStation] = useState(false)
   const [stationStreamReady, setStationStreamReady] = useState(false)
   const [streamReady, setStreamReady] = useState(false)
   const [history, setHistory] = useState(loadHistory)
   const [notice, setNotice] = useState<Notice | null>(null)
-  const [spokenNotice, setSpokenNotice] = useState<Notice | null>(null)
+  const [spokenNotices, setSpokenNotices] = useState<Notice[]>([])
+  const speechQueue = useRef<Notice[]>([])
+  const speechTimer = useRef<number | undefined>(undefined)
   const [showPreview, setShowPreview] = useState(false)
   const [watchFeedback, setWatchFeedback] = useState('')
   const [pausedBoard, setPausedBoard] = useState<Omit<ReturnType<typeof useNetwork>, 'snapshot' | 'vehicles' | 'savedAt' | 'clock'> | null>(null)
   const [pushState, setPushState] = useState<PushState>('off')
+  const [pushSetup, setPushSetup] = useState<PushSetup | PushState>('off')
+  const [pushRevision, setPushRevision] = useState(0)
+  const [notificationBusy, setNotificationBusy] = useState(false)
   // The planned arrival in device time, for the watch status text (the plan itself lives in arrivalPlan).
   const [plannedArrival, setPlannedArrival] = useState<number | null>(null)
   const [notificationFeedback, setNotificationFeedback] = useState('')
   const heading = useRef<HTMLHeadingElement>(null)
   const alertsButton = useRef<HTMLButtonElement>(null)
+  const bottomBar = useRef<HTMLDivElement>(null)
+  const pausedPlannerLive = useRef<LiveState | null>(null)
   const focusView = useRef(false)
   const nextNoticeId = useRef(history[0]?.id ?? 0)
   const options = useRef({ preferences, paused: false, watchStation: false })
@@ -594,6 +652,7 @@ export default function App() {
   const { stations, details, transfers, disruptions } = pausedBoard ?? network
   const station = details?.id === stationId ? details : null
   const liveStation = network.details?.id === stationId ? network.details : null
+  const hasProviderStation = network.stations.some(item => item.id === stationId)
   const fresh = status === 'current'
   const boardFresh = (pausedBoard?.status ?? status) === 'current'
   const stationTransfers = transfers.filter(transfer => transfer.from === stationId || transfer.to === stationId)
@@ -633,7 +692,32 @@ export default function App() {
   const [planStart, setPlanStart] = useState<Place | null>(null)
   const [followed, setFollowed] = useState<Route | null>(null)
   const followedIssues = useRef<Map<string, Issue> | null>(null)
-  const planner = useMemo(() => topology ? new Planner(topology) : null, [topology])
+  const planner = useMemo(() => new Planner(athensTopology(topology)), [topology])
+  const stationChoices = useMemo(() => {
+    const all = new Map<string, Pick<Station, 'id' | 'name' | 'name_el' | 'lines'>>(stations.map(item => [item.id, item]))
+    for (const item of planner.topology.stations) {
+      const provider = all.get(item.id)
+      all.set(item.id, { ...item, lines: item.lines.length ? item.lines : provider?.lines ?? [] })
+    }
+    return [...all.values()].sort((a, b) => localName(a).localeCompare(localName(b), locale()))
+  }, [planner, stations, preferences.language])
+  const chosenStation = stationChoices.find(item => item.id === stationId)
+  const query = searchText(stationQuery)
+  const tokens = query.split(/\s+/)
+  const stationMatches = query ? stationChoices.filter(item => {
+    const haystack = searchText([item.name, item.name_el, item.id, ...item.lines, ...item.lines.map(id => planner.lineName(id))].join(' '))
+    return tokens.every(token => haystack.includes(token))
+  }) : []
+  const [tripTime, setTripTime] = useState(Date.now)
+  useEffect(() => {
+    const update = () => setTripTime(Date.now())
+    const timer = window.setInterval(update, 60_000)
+    window.addEventListener('focus', update)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', update)
+    }
+  }, [])
   // The status is polled every second; only a real change should re-plan.
   const serverStatus = network.disruptions
   const liveKey = serverStatus ? JSON.stringify([
@@ -652,11 +736,14 @@ export default function App() {
       doorsJammed: doors,
     }
   }, [liveKey])
+  const boardLive = boardFresh ? (pausedBoard ? pausedPlannerLive.current : serverLive) : null
   const live = useMemo(() => serverLive ? withDemoFaults(serverLive, demoFaults) : null, [serverLive, demoFaults])
-  const planLive = useMemo(() => live ?? withDemoFaults(normalDay, demoFaults), [live, demoFaults])
+  const planLive = useMemo(() => ({
+    ...(live ?? withDemoFaults(normalDay, demoFaults)), at: tripTime,
+  }), [live, demoFaults, tripTime])
   const needs = useMemo(() => ({ stepFree: preferences.stepFree }), [preferences.stepFree])
   // The route texts are written in the rider's language, so a new language plans again.
-  const tripPlan = useMemo(() => trip && planner ? planTrip(planner, trip.from, trip.to, planLive, needs) : null,
+  const tripPlan = useMemo(() => trip ? planTrip(planner, trip.from, trip.to, planLive, needs) : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [trip, planner, planLive, needs, preferences.language])
 
@@ -693,11 +780,27 @@ export default function App() {
   }, [history])
 
   useEffect(() => {
-    if (!notice) return
-    // Give the preview and board time to render before emitting the live-region update.
-    const timer = window.setTimeout(() => setSpokenNotice(notice), 300)
-    return () => window.clearTimeout(timer)
-  }, [notice])
+    if (!bottomBar.current || typeof ResizeObserver === 'undefined') return
+    const bar = bottomBar.current
+    const root = document.documentElement
+    const observer = new ResizeObserver(() => {
+      const bounds = bar.getBoundingClientRect()
+      root.style.setProperty('--bar-height', Math.ceil(bounds.height) + 'px')
+      const focused = document.activeElement
+      if (!(focused instanceof HTMLElement) || bar.contains(focused) || !focused.matches(':focus-visible')) return
+      const target = focused.getBoundingClientRect()
+      if (target.top >= 0 && target.top < window.innerHeight && target.bottom > bounds.top - 8) {
+        focused.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+      }
+    })
+    observer.observe(bar)
+    return () => {
+      observer.disconnect()
+      root.style.removeProperty('--bar-height')
+    }
+  }, [])
+
+  useEffect(() => () => window.clearTimeout(speechTimer.current), [])
 
   useEffect(() => {
     document.title = `Doko · ${titles()[view]}`
@@ -715,6 +818,13 @@ export default function App() {
     setHistory(previous => [entry, ...previous].slice(0, 30))
     setNotice(entry)
     setShowPreview(true)
+    // Announce the whole batch when several live events arrive before the preview has rendered.
+    speechQueue.current.push(entry)
+    speechTimer.current ??= window.setTimeout(() => {
+      setSpokenNotices(speechQueue.current)
+      speechQueue.current = []
+      speechTimer.current = undefined
+    }, 300)
     if (!delivery) return
     const { preferences } = options.current
     const vibrate = preferences.vibration ? delivery.vibrate : undefined
@@ -753,8 +863,6 @@ export default function App() {
     const target = new URLSearchParams({ station: stationId, vehicle: vehicleId })
     const controller = new AbortController()
     const watched = `${vehicleId}@${stationId}`
-    // A watch started offline catches up from the last event Doko saw, so an arrival in the meantime is reported.
-    const startAfter = isFresh(snapshot.current) || !snapshot.current.events ? undefined : snapshot.current.events
     let warned = false
     let arrived = false
     let estimatedArrival = false
@@ -816,10 +924,11 @@ export default function App() {
     const params = new URLSearchParams(target)
     params.set('type', 'vehicle.approaching,vehicle.arrived')
     const close = subscribe(params, event => receive(event, event.type === 'vehicle.approaching', deliveryFor(event)), ready => {
-      liveSince = ready ? Date.now() : null
+      const reconnected = ready && liveSince === null
+      liveSince = ready ? liveSince ?? Date.now() : null
       downSince = ready ? null : downSince ?? Date.now()
-      setStreamReady(ready)
-      if (ready && !warned) {
+      if (!arrived) setStreamReady(ready)
+      if (reconnected && !warned && !arrived) {
         void read<{ approaching: RiderEvent[] }>('/approaching?' + target, controller.signal)
           .then(({ approaching }) => {
             if (!controller.signal.aborted && approaching[0]) {
@@ -828,7 +937,7 @@ export default function App() {
           })
           .catch(() => { /* live events can still deliver alerts */ })
       }
-    }, missed, startAfter)
+    }, missed, arrivalStart.current, !isFresh(snapshot.current))
     return () => {
       controller.abort()
       window.clearInterval(estimates)
@@ -837,7 +946,7 @@ export default function App() {
   }, [monitoring, stationId, vehicleId, snapshot, notify, describe, network.clock])
 
   useEffect(() => {
-    if (!stationId) return
+    if (!stationId || !hasProviderStation) return
     return subscribe(new URLSearchParams({
       station: stationId,
       type: 'station.message,station.equipment_fault,station.equipment_restored,station.closed,station.reopened',
@@ -869,29 +978,70 @@ export default function App() {
         vibrate: latest.vibrate,
         warn: changes.some(event => event.severity === 'warn'),
       })
-    })
-  }, [stationId, snapshot, notify, describe, network.clock])
+    }, snapshot.current.events)
+  }, [stationId, hasProviderStation, snapshot, notify, describe, network.clock])
 
-  // Keep the server's push watches in step with the rider's watches, so alerts also reach a closed Doko.
-  // Runs again when the streams reconnect, because the server may have restarted and forgotten them.
-  const streamsReady = streamReady || stationStreamReady
-  const followedStations = useMemo(() => followed ? [...new Set(followed.legs.flatMap(leg => leg.kind === 'walk'
-    ? [leg.from.station, leg.to.station].filter((id): id is string => !!id) : [leg.from, leg.to]))] : [], [followed])
   useEffect(() => {
-    if (!preferences.systemNotifications || !navigator.onLine) return
+    const controller = new AbortController()
+    const prepare = () => {
+      void preparePush(api, AbortSignal.any([controller.signal, AbortSignal.timeout(12000)])).then(setup => {
+        if (controller.signal.aborted) return
+        setPushSetup(previous => typeof previous !== 'string' && typeof setup !== 'string'
+          && previous.key === setup.key && previous.worker === setup.worker ? previous : setup)
+      })
+    }
+    prepare()
+    window.addEventListener('online', prepare)
+    navigator.serviceWorker?.addEventListener('controllerchange', prepare)
+    const timer = window.setInterval(prepare, 60_000)
+    return () => {
+      controller.abort()
+      window.removeEventListener('online', prepare)
+      navigator.serviceWorker?.removeEventListener('controllerchange', prepare)
+      window.clearInterval(timer)
+    }
+  }, [])
+
+  // Renew watches while Doko is open, including after reconnecting or changing language.
+  const followedStations = useMemo(() => followed ? planner.liveStops(followed) : [], [followed, planner])
+  useEffect(() => {
+    if (!preferences.systemNotifications) return
+    if (typeof pushSetup === 'string') {
+      setPushState(pushSetup)
+      return
+    }
+    const setup = pushSetup
     const watches: PushWatch[] = []
     if (monitoring && vehicleId) watches.push({ station: stationId, vehicle: vehicleId, types: ['vehicle.approaching', 'vehicle.arrived'] })
     if (watchStation && stationId) watches.push({ station: stationId, types: stationAlertTypes })
-    // A followed trip: its stations' closures and lift changes also reach a closed Doko.
     for (const station of followedStations) {
       if (!(watchStation && station === stationId)) watches.push({ station, types: stationAlertTypes })
     }
     const controller = new AbortController()
-    void syncPush(api, watches, preferences.vibration, controller.signal).then(state => {
-      if (state && !controller.signal.aborted) setPushState(state)
-    })
-    return () => controller.abort()
-  }, [preferences.systemNotifications, preferences.vibration, monitoring, watchStation, stationId, vehicleId, streamsReady, followedStations])
+    let timer: number | undefined
+    let syncing = false
+    async function sync() {
+      if (syncing || controller.signal.aborted || !navigator.onLine) return
+      syncing = true
+      window.clearTimeout(timer)
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10000)])
+      const state = await syncPush(api, setup, watches, preferences.vibration, preferences.language, signal)
+      syncing = false
+      if (controller.signal.aborted) return
+      setPushState(state)
+      if (state === 'error' || (state === 'on' && watches.length)) {
+        timer = window.setTimeout(sync, state === 'error' ? 15000 : 24 * 60 * 60 * 1000)
+      }
+    }
+    setPushState('off')
+    void sync()
+    window.addEventListener('online', sync)
+    return () => {
+      controller.abort()
+      window.removeEventListener('online', sync)
+      window.clearTimeout(timer)
+    }
+  }, [preferences.systemNotifications, preferences.vibration, preferences.language, monitoring, watchStation, stationId, vehicleId, followedStations, pushSetup, pushRevision])
 
   // Load the network map once the server has a provider. Static, so once per visit is enough.
   useEffect(() => {
@@ -916,7 +1066,7 @@ export default function App() {
 
   // A followed route: alert when a lift, station or line on it changes, and say whether a better route exists.
   useEffect(() => {
-    if (!followed || !planner || !trip) {
+    if (!followed || !trip) {
       followedIssues.current = null
       return
     }
@@ -932,7 +1082,7 @@ export default function App() {
       const advice = best && best.signature !== followed.signature
         ? L('Doko found another route: open Plan a trip.', 'Το Doko βρήκε άλλη διαδρομή: άνοιξε το «Σχεδίασε διαδρομή».')
         : best ? L('There is no better route now. Allow extra time.', 'Δεν υπάρχει καλύτερη διαδρομή τώρα. Υπολόγισε επιπλέον χρόνο.')
-          : needs.stepFree ? L('There is no step-free route now.', 'Δεν υπάρχει διαδρομή χωρίς σκαλιά τώρα.')
+          : needs.stepFree ? L('Doko found no route with the step-free filter.', 'Το Doko δεν βρήκε διαδρομή με το φίλτρο πρόσβασης χωρίς σκαλιά.')
             : L('There is no route now.', 'Δεν υπάρχει διαδρομή τώρα.')
       notify(L(`Your trip to ${trip.to.name} has changed. `, `Η διαδρομή σου προς ${trip.to.name} άλλαξε. `)
         + `${added.map(issue => issue.text).join(' ')} ${advice}`, language(), { tag: 'doko-trip', vibrate: tripPattern, warn: true })
@@ -947,13 +1097,12 @@ export default function App() {
     setTrip({ from, to })
     setPlanStart(null)
     setFollowed(null)
-    if (!planner) return
     const result = planTrip(planner, from, to, planLive, needs)
     const rerouted = result.usual && result.options[0] && result.options[0].route.signature !== result.usual.signature
     const issues = result.usualIssues.map(issue => issue.text).join(' ')
     if (!result.options.length) {
       notify((needs.stepFree
-        ? L(`No step-free route to ${to.name} right now. `, `Καμία διαδρομή χωρίς σκαλιά προς ${to.name} αυτή τη στιγμή. `)
+        ? L(`No route to ${to.name} with the step-free filter. `, `Δεν βρέθηκε διαδρομή προς ${to.name} με το φίλτρο πρόσβασης χωρίς σκαλιά. `)
         : L(`No route to ${to.name} right now. `, `Καμία διαδρομή προς ${to.name} αυτή τη στιγμή. `)) + issues,
       language(), { tag: 'doko-trip-plan', vibrate: tripPattern, warn: true })
     } else if (result.usualIssues.length) {
@@ -963,11 +1112,14 @@ export default function App() {
     }
   }
 
-  // The help page's test alert: the same strip, live-region text and vibration as a real arrival alert.
   function testAlert() {
-    notify(L('Test alert: this is how Doko shows an alert. Real alerts also stay in the Alerts tab.',
-      'Δοκιμαστική ειδοποίηση: έτσι δείχνει το Doko μια ειδοποίηση. Οι πραγματικές μένουν και στην καρτέλα «Ειδοποιήσεις».'),
-    language(), { tag: 'doko-test', vibrate: arrivalPattern })
+    const text = L('Test alert: this is how Doko shows an alert. Real alerts also stay in the Alerts tab.',
+      'Δοκιμαστική ειδοποίηση: έτσι εμφανίζονται οι ειδοποιήσεις του Doko. Οι πραγματικές ειδοποιήσεις μένουν και στην καρτέλα Ειδοποιήσεις.')
+    const delivery = { tag: 'doko-test', vibrate: arrivalPattern }
+    notify(text, language(), delivery)
+    if (preferences.systemNotifications && document.visibilityState === 'visible') {
+      void showSystemNotification(text, { tag: delivery.tag, lang: preferences.language })
+    }
   }
 
   // Interface and announcements switch together; the announcement language can still be changed on its own.
@@ -997,30 +1149,54 @@ export default function App() {
     setPreferences(previous => ({ ...previous, ...changes }))
   }
 
-  async function toggleSystemNotifications() {
-    if (preferences.systemNotifications) {
-      updatePreferences({ systemNotifications: false })
-      setPushState('off')
-      setNotificationFeedback(L('Notifications are off.', 'Οι ειδοποιήσεις είναι κλειστές.'))
-      void disablePush(api)
-      return
+  async function enableSystemNotifications() {
+    if (notificationBusy) return
+    setNotificationBusy(true)
+    let permission = notificationState()
+    let pushFailed = false
+    if (typeof pushSetup !== 'string' && permission !== 'denied') {
+      try {
+        // Start here in the click handler, before a fetch, timer or other awaited call.
+        await subscribeToPush(pushSetup)
+        permission = 'granted'
+        setPushRevision(previous => previous + 1)
+      } catch {
+        permission = notificationState()
+        pushFailed = true
+      }
+    } else if (permission === 'default') {
+      permission = await requestNotifications()
     }
-    const permission = await requestNotifications()
+    setNotificationBusy(false)
     if (permission === 'granted') {
       updatePreferences({ systemNotifications: true })
-      setNotificationFeedback(L('Notifications are on.', 'Οι ειδοποιήσεις είναι ανοιχτές.'))
+      setNotificationFeedback(pushFailed
+        ? L('Doko could not enable background delivery. Try again to allow Web Push.',
+          'Το Doko δεν μπόρεσε να ενεργοποιήσει την παράδοση στο παρασκήνιο. Δοκίμασε ξανά για να επιτρέψεις τις ειδοποιήσεις push.')
+        : L('Notifications are on.', 'Οι ειδοποιήσεις είναι ανοιχτές.'))
     } else if (permission === 'denied') {
       setNotificationFeedback(L('Notifications are blocked for this site. Allow them in your browser’s site settings, then try again.',
         'Οι ειδοποιήσεις είναι μπλοκαρισμένες για αυτόν τον ιστότοπο. Επίτρεψέ τες στις ρυθμίσεις ιστοτόπου του περιηγητή σου και δοκίμασε ξανά.'))
+    } else if (needsHomeScreen()) {
+      setNotificationFeedback(L('On iPhone and iPad, add Doko to your Home Screen with Share, then Add to Home Screen. Open Doko from there to turn on notifications.',
+        'Σε iPhone και iPad, πρόσθεσε το Doko στην οθόνη Αφετηρίας με Κοινοποίηση και μετά Προσθήκη στην οθόνη Αφετηρίας. Άνοιξε το Doko από εκεί για να ενεργοποιήσεις τις ειδοποιήσεις.'))
     } else if (permission === 'unsupported') {
-      setNotificationFeedback(needsHomeScreen()
-        ? L('On iPhone and iPad, add Doko to your Home Screen with Share, then Add to Home Screen. Open Doko from there to turn on notifications.',
-          'Σε iPhone και iPad, πρόσθεσε το Doko στην οθόνη Αφετηρίας με Κοινοποίηση και μετά Προσθήκη στην οθόνη Αφετηρίας. Άνοιξε το Doko από εκεί για να ενεργοποιήσεις τις ειδοποιήσεις.')
-        : L('This browser cannot show notifications.', 'Αυτός ο περιηγητής δεν μπορεί να δείξει ειδοποιήσεις.'))
+      setNotificationFeedback(L('This browser cannot show notifications.', 'Αυτός ο περιηγητής δεν μπορεί να δείξει ειδοποιήσεις.'))
     } else {
-      setNotificationFeedback(L('Notifications were not allowed. Doko will ask again when you turn them on.',
-        'Οι ειδοποιήσεις δεν επιτράπηκαν. Το Doko θα ρωτήσει ξανά όταν τις ενεργοποιήσεις.'))
+      setNotificationFeedback(L('Notifications were not enabled. Try again and allow the browser prompt.',
+        'Οι ειδοποιήσεις δεν ενεργοποιήθηκαν. Δοκίμασε ξανά και αποδέξου το αίτημα του περιηγητή.'))
     }
+  }
+
+  async function toggleSystemNotifications() {
+    if (notificationBusy) return
+    if (!preferences.systemNotifications) return enableSystemNotifications()
+    updatePreferences({ systemNotifications: false })
+    setPushState('off')
+    setNotificationFeedback(L('Notifications are off.', 'Οι ειδοποιήσεις είναι κλειστές.'))
+    setNotificationBusy(true)
+    await disablePush(api)
+    setNotificationBusy(false)
   }
 
   function toggleBoardUpdates() {
@@ -1028,6 +1204,7 @@ export default function App() {
       setPausedBoard(null)
       setWatchFeedback(L('Board updates resumed.', 'Η ενημέρωση του πίνακα συνεχίζεται.'))
     } else {
+      pausedPlannerLive.current = serverLive
       setPausedBoard({ stations, details, transfers, disruptions, status })
       setWatchFeedback(L('Board updates paused. Alert watches remain active.',
         'Η ενημέρωση του πίνακα σταμάτησε. Οι ειδοποιήσεις που παρακολουθείς συνεχίζουν.'))
@@ -1040,6 +1217,7 @@ export default function App() {
   }
 
   function selectStation(id: string) {
+    setStationQuery('')
     if (id !== stationId) {
       const stopped = monitoring || watchStation
       const resumed = pausedBoard !== null
@@ -1073,6 +1251,9 @@ export default function App() {
           <button aria-current={view === 'help' ? 'page' : undefined} className="mode-button" onClick={() => go('help')} type="button">
             <Icon name="help" size={20} />{L('Help', 'Βοήθεια')}
           </button>
+          <button aria-current={view === 'demo' ? 'page' : undefined} className="mode-button" onClick={() => go('demo')} type="button">
+            {L('Disruption demo', 'Επίδειξη διαταραχών')}
+          </button>
           <button className="mode-button" onClick={() => updatePreferences({ dark: !preferences.dark })} type="button">
             <Icon name={preferences.dark ? 'sun' : 'moon'} size={20} />
             {preferences.dark ? L('Light mode', 'Φωτεινό θέμα') : L('Dark mode', 'Σκούρο θέμα')}
@@ -1083,16 +1264,18 @@ export default function App() {
         <header className="welcome">
           <div>
             <h1 ref={heading} tabIndex={-1}>{titles()[view]}</h1>
-            <p className="lede">{L('Simulated Athens transit', 'Προσομοίωση συγκοινωνιών της Αθήνας')}</p>
-            <p role="status" className={status === 'current' || status === 'connecting' ? undefined : 'feed-alert'}>
-              {feedStatus(status)}{savedNote}
-            </p>
+            {view !== 'demo' && <>
+              <p className="lede">{L('Simulated Athens transit', 'Προσομοίωση συγκοινωνιών της Αθήνας')}</p>
+              <p role="status" className={status === 'current' || status === 'connecting' ? undefined : 'feed-alert'}>
+                {feedStatus(status)}{savedNote}
+              </p>
+            </>}
           </div>
           <Doko size={88} />
         </header>
 
         <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
-          {spokenNotice && <span key={spokenNotice.id} lang={spokenNotice.lang}>{spokenNotice.text}</span>}
+          {spokenNotices.map(entry => <span key={entry.id} lang={entry.lang}>{entry.text}{' '}</span>)}
         </div>
         {(view === 'home' || view === 'status') && <>
           {(station || view === 'status') && (
@@ -1107,21 +1290,55 @@ export default function App() {
         {view === 'home' && <>
           <section className="trip-card" aria-labelledby="board-title">
             <h2 id="board-title">{L('Choose a station', 'Διάλεξε σταθμό')}</h2>
-            <label htmlFor="station">{L('Station', 'Σταθμός')}</label>
-            <select id="station" value={stationId} onChange={event => selectStation(event.target.value)}>
-              <option value="">{L('Select a station', 'Επίλεξε σταθμό')}</option>
-              {stations.map(item => <option key={item.id} value={item.id}>{localName(item)} · {item.lines.join(', ')}</option>)}
-            </select>
-            {stationId && !station && <p>{!stations.some(item => item.id === stationId)
-              ? L('This station is currently unavailable.', 'Αυτός ο σταθμός δεν είναι διαθέσιμος αυτή τη στιγμή.')
-              : offlineBoard ? L('Doko has no saved details for this station.', 'Το Doko δεν έχει αποθηκευμένα στοιχεία για αυτόν τον σταθμό.')
-                : L('Waiting for station details…', 'Αναμονή για τα στοιχεία του σταθμού…')}</p>}
+            <label htmlFor="station-search">{L('Search stations', 'Αναζήτηση σταθμών')}</label>
+            <div className="search-row">
+              <input id="station-search" type="search" autoComplete="off" ref={stationSearch} value={stationQuery}
+                onChange={event => setStationQuery(event.target.value)}
+                onKeyDown={event => {
+                  if (event.key === 'Enter' && stationMatches.length === 1) selectStation(stationMatches[0].id)
+                }} />
+            </div>
+            {query ? <>
+              <p role="status">{stationMatches.length
+                ? count(stationMatches.length, 'matching station', 'matching stations', 'σταθμός βρέθηκε', 'σταθμοί βρέθηκαν')
+                : L('No stations match your search.', 'Δεν βρέθηκαν σταθμοί για την αναζήτηση.')}</p>
+              {stationMatches.length > 0 && <ul className="station-results" role="list">
+                {stationMatches.map(item => <li key={item.id}>
+                  <button className="station-link" type="button" onClick={() => {
+                    selectStation(item.id)
+                    stationSearch.current?.focus({ preventScroll: true })
+                  }}>{localName(item)}{item.lines.length > 0 && ` · ${item.lines.map(id => planner.lineName(id)).join(', ')}`}</button>
+                </li>)}
+              </ul>}
+            </> : <>
+              <label htmlFor="station">{L('Station', 'Σταθμός')}</label>
+              <select id="station" value={chosenStation?.id ?? ''} onChange={event => selectStation(event.target.value)}>
+                <option value="">{L('Select a station', 'Επίλεξε σταθμό')}</option>
+                {stationChoices.map(item => <option key={item.id} value={item.id}>
+                  {localName(item)}{item.lines.length > 0 && ` · ${item.lines.map(id => planner.lineName(id)).join(', ')}`}
+                </option>)}
+              </select>
+            </>}
+            {chosenStation && !station && <>
+              <h3>{localName(chosenStation)}</h3>
+              {chosenStation.lines.length > 0 && <p>{chosenStation.lines.map(id => planner.lineName(id)).join(', ')}</p>}
+              <p>{hasProviderStation
+                ? offlineBoard ? L('Doko has no saved details for this station.', 'Το Doko δεν έχει αποθηκευμένα στοιχεία για αυτόν τον σταθμό.')
+                  : L('Waiting for station details…', 'Αναμονή για τα στοιχεία του σταθμού…')
+                : L('Live arrivals and accessibility alerts are unavailable for this station.',
+                  'Δεν υπάρχουν ζωντανές αφίξεις ή ειδοποιήσεις προσβασιμότητας για αυτόν τον σταθμό.')}</p>
+              {planner.station(chosenStation.id) && <button className="button full" type="button" onClick={() => {
+                const place = planner.station(chosenStation.id)!
+                setPlanStart({ lat: place.lat, lon: place.lon, name: localName(place), station: place.id })
+                go('plan')
+              }}>{L('Plan a trip from this station', 'Σχεδίασε διαδρομή από αυτόν τον σταθμό')}</button>}
+            </>}
             {station && <>
               <h3>{L(`Arrivals at ${localName(station)}`, `Αφίξεις: ${localName(station)}`)}</h3>
               {!boardFresh ? estimatedArrivals.length && arrivalsSavedAt !== null ? <>
                 <p>{L(`Estimated from the update at ${clockTime(arrivalsSavedAt)}. Check the station screens.`,
                   `Εκτίμηση από την ενημέρωση των ${clockTime(arrivalsSavedAt)}. Έλεγξε τις οθόνες του σταθμού.`)}</p>
-                <ul className="data-list">{estimatedArrivals.map(arrival => (
+                <ul className="data-list" role="list">{estimatedArrivals.map(arrival => (
                   <li key={arrival.vehicle}>
                     <b>{arrival.line} · {arrival.vehicle}</b>
                     {arrival.destination && <span>{L('Towards', 'Προς')} {stationName(arrival.destination)}</span>}
@@ -1129,7 +1346,7 @@ export default function App() {
                   </li>
                 ))}</ul>
               </> : <p>{L('Waiting for current arrivals.', 'Αναμονή για τις τρέχουσες αφίξεις.')}</p> : station.arrivals.length ? (
-                <ul className="data-list">{station.arrivals.map(arrival => (
+                <ul className="data-list" role="list">{station.arrivals.map(arrival => (
                   <li key={arrival.vehicle}>
                     <b>{arrival.line} · {arrival.vehicle}</b>
                     {arrival.destination && <span>{L('Towards', 'Προς')} {stationName(arrival.destination)}</span>}
@@ -1149,7 +1366,13 @@ export default function App() {
               <button className="button full" type="button"
                 disabled={!monitoring && !estimatedArrivals.some(arrival => arrival.vehicle === vehicleId)
                   && (!fresh || !liveStation?.open || !matchingVehicles.some(vehicle => vehicle.id === vehicleId))}
-                onClick={() => monitoring ? stopMonitoring() : setMonitoring(true)}>
+                onClick={() => {
+                  if (monitoring) stopMonitoring()
+                  else {
+                    arrivalStart.current = snapshot.current.events
+                    setMonitoring(true)
+                  }
+                }}>
                 <Icon name="bell" size={20} />{monitoring ? L('Stop arrival alerts', 'Σταμάτησε τις ειδοποιήσεις άφιξης')
                   : L('Start arrival alerts', 'Ξεκίνα τις ειδοποιήσεις άφιξης')}
               </button>
@@ -1161,7 +1384,7 @@ export default function App() {
             <section className="section-block" aria-labelledby="announcements-title">
               <h2 id="announcements-title">{L('Station announcements', 'Ανακοινώσεις σταθμού')}</h2>
               {!boardFresh ? <p>{L('Waiting for current announcements.', 'Αναμονή για τις τρέχουσες ανακοινώσεις.')}</p> : station.messages.length ? (
-                <ul className="data-list">{station.messages.map(message => {
+                <ul className="data-list" role="list">{station.messages.map(message => {
                   // Both languages, the rider's first.
                   const texts = [<span key="en" lang="en">{message.text}</span>,
                     message.text_el && <span key="el" lang="el">{message.text_el}</span>]
@@ -1178,7 +1401,7 @@ export default function App() {
             <section className="section-block" aria-labelledby="equipment-title">
               <h2 id="equipment-title">{L('Lifts and escalators', 'Ανελκυστήρες και κυλιόμενες σκάλες')}</h2>
               {!boardFresh && <p>{L('Last reported equipment status.', 'Η τελευταία γνωστή κατάσταση του εξοπλισμού.')}</p>}
-              {station.equipment.length ? <ul className="data-list">{station.equipment.map(item => (
+              {station.equipment.length ? <ul className="data-list" role="list">{station.equipment.map(item => (
                 <li key={item.id}><b>{equipmentLabel(item.label)}</b><Status kind={item.ok ? 'ok' : 'warning'}>{item.ok
                   ? L('Working', 'Λειτουργεί') : L('Out of service', 'Εκτός λειτουργίας')}</Status></li>
               ))}</ul> : <p>{L('The provider lists no equipment at this station.', 'Ο πάροχος δεν καταγράφει εξοπλισμό σε αυτόν τον σταθμό.')}</p>}
@@ -1190,13 +1413,13 @@ export default function App() {
               {watchStation && <p role="status">{fresh && stationStreamReady
                 ? L('Watching for station closures and equipment changes.', 'Παρακολουθείς κλεισίματα του σταθμού και αλλαγές στον εξοπλισμό.')
                 : L('Waiting for the station alert connection.', 'Αναμονή για τη σύνδεση ειδοποιήσεων του σταθμού.')}</p>}
-              <RiderReports api={api} equipment={station.equipment} onHelp={() => go('help')} station={station.id}
+              <RiderReports api={api} equipment={station.equipment} key={station.id} station={station.id}
                 stationLabel={localName(station)} />
             </section>
             <section className="section-block" aria-labelledby="transfers-title">
               <h2 id="transfers-title">{L('Walking transfers', 'Μετεπιβιβάσεις με τα πόδια')}</h2>
               {!boardFresh ? <p>{L('Waiting for current transfer status.', 'Αναμονή για την τρέχουσα κατάσταση των μετεπιβιβάσεων.')}</p> : stationTransfers.length ? (
-                <ul className="data-list">{stationTransfers.map(transfer => (
+                <ul className="data-list" role="list">{stationTransfers.map(transfer => (
                   <li key={transfer.from + ':' + transfer.to}>
                     <b>{stationName(transfer.from === stationId ? transfer.to : transfer.from)}</b>
                     {transfer.usable_now && <span>{L(`${Math.ceil(transfer.walk_s / 60)} min walk`, `${Math.ceil(transfer.walk_s / 60)} λεπ. με τα πόδια`)}</span>}
@@ -1209,7 +1432,7 @@ export default function App() {
               ) : <p>{L('No walking transfers listed.', 'Δεν υπάρχουν μετεπιβιβάσεις με τα πόδια.')}</p>}
             </section>
           </>}
-          <NearbyStations live={live} onBoard={selectStation} planner={planner} onPlanFrom={place => {
+          <NearbyStations live={boardLive} onBoard={selectStation} planner={planner} onPlanFrom={place => {
             setPlanStart(place)
             go('plan')
           }} />
@@ -1233,7 +1456,7 @@ export default function App() {
 
         {view === 'status' && <>
           {!boardFresh && stations.length > 0 && <p>{L('Last reported station status.', 'Η τελευταία γνωστή κατάσταση των σταθμών.')}</p>}
-          <ul className="data-list">{stations.map(item => (
+          <ul className="data-list" role="list">{stations.map(item => (
             <li key={item.id}>
               <button className="station-link" type="button" onClick={() => selectStation(item.id)}>{localName(item)}</button>
               <span>{item.lines.join(', ')}</span>
@@ -1243,13 +1466,13 @@ export default function App() {
               </Status>
             </li>
           ))}</ul>
-          {planner && <LazyMap label={L('Map of the stations and lines', 'Χάρτης των σταθμών και των γραμμών')} lines={mapLines(planner)}
-            onStation={selectStation} stations={mapStations(planner, live)} />}
+          <TransitMap label={L('Map of the stations and lines', 'Χάρτης των σταθμών και των γραμμών')} lines={mapLines(planner)}
+            onStation={selectStation} stations={mapStations(planner, boardLive)} />
           <section className="section-block" aria-labelledby="disruptions-title">
             <h2 id="disruptions-title">{L('Vehicle disruptions', 'Προβλήματα οχημάτων')}</h2>
             {!boardFresh || !disruptions ? <p>{L('Waiting for current vehicle status.', 'Αναμονή για την τρέχουσα κατάσταση των οχημάτων.')}</p>
               : disruptions.vehicles_broken.length || disruptions.doors_jammed.length ? (
-                <ul className="data-list">
+                <ul className="data-list" role="list">
                   {disruptions.vehicles_broken.map(item => (
                     <li key={item.vehicle}><b>{item.line} · {item.vehicle}</b>
                       <Status kind="warning">{L('Out of service', 'Εκτός λειτουργίας')}</Status>{item.reason && <span>{reasonText(item.reason)}</span>}</li>
@@ -1267,7 +1490,7 @@ export default function App() {
           <section aria-labelledby="history-heading">
             <h2 id="history-heading">{L('Recent alerts', 'Πρόσφατες ειδοποιήσεις')}</h2>
             {history.length ? (
-              <ol className="data-list">
+              <ol className="data-list" role="list">
                 {history.map(entry => (
                   <li key={entry.id}>
                     <time dateTime={new Date(entry.time).toISOString()}>
@@ -1300,6 +1523,11 @@ export default function App() {
               onChange={() => void toggleSystemNotifications()} />
             <p role="status" className={notificationFeedback ? 'setting-note' : 'sr-only'}>{notificationFeedback}</p>
             {preferences.systemNotifications && pushNote(pushState) && <p className="setting-note">{pushNote(pushState)}</p>}
+            {preferences.systemNotifications && pushState === 'setup' && (
+              <button className="button full" type="button" disabled={notificationBusy} onClick={() => void enableSystemNotifications()}>
+                {L('Allow Web Push', 'Επίτρεψε τις ειδοποιήσεις push')}
+              </button>
+            )}
             {wakeLock.supported && (
               <Toggle checked={preferences.keepScreenOn} label={L('Keep the screen on while watching', 'Η οθόνη μένει ανοιχτή όσο παρακολουθείς')}
                 onChange={() => updatePreferences({ keepScreenOn: !preferences.keepScreenOn })} />
@@ -1325,17 +1553,18 @@ export default function App() {
             <p>{L('In the metro, or anywhere without signal, Doko keeps the last board it saw and shows when it saw it. If you watch a vehicle, Doko estimates when it arrives and alerts you then, marked as an estimate. When the connection returns, Doko tells you what you missed.',
               'Στο μετρό, ή όπου δεν έχει σήμα, το Doko κρατά τον τελευταίο πίνακα που είδε και δείχνει πότε τον είδε. Αν παρακολουθείς όχημα, το Doko υπολογίζει πότε φτάνει και σε ειδοποιεί τότε, με την ένδειξη «εκτίμηση». Όταν επανέλθει η σύνδεση, σου λέει τι έχασες.')}</p>
             <button className="button full secondary" onClick={() => go('help')} type="button">
-              <Icon name="help" size={20} />{L('Help, test alert and 112', 'Βοήθεια, δοκιμαστική ειδοποίηση και 112')}
+              <Icon name="help" size={20} />{L('Help and test alert', 'Βοήθεια και δοκιμαστική ειδοποίηση')}
             </button>
           </section>
         )}
         {view === 'help' && <HelpView onSettings={() => go('settings')} onTestAlert={testAlert} vibration={preferences.vibration} />}
+        {view === 'demo' && <ChaosDemo />}
       </main>
-      <div className="bottom-bar">
+      <div className="bottom-bar" ref={bottomBar}>
         {showPreview && notice && (
           <div className="alert-strip">
             <button className="alert-preview" type="button" onClick={() => go('alerts')}>
-              <b>{L('New alert', 'Νέα ειδοποίηση')}</b>
+              <b>{view === 'demo' ? L('Rider app alert', 'Ειδοποίηση εφαρμογής επιβάτη') : L('New alert', 'Νέα ειδοποίηση')}</b>
               <span lang={notice.lang}>{notice.text}</span>
             </button>
             <button className="dismiss-alert" type="button" onClick={() => {

@@ -473,8 +473,6 @@ details ul { padding-left: 1.4rem; }
 .chain > li + li::before { content: ""; position: absolute; left: 1.05rem; top: -.55rem; height: .9rem; border-left: .2rem solid var(--route); }
 .chain-link { font-weight: 700; display: inline-flex; align-items: center; min-height: 2.75rem; }
 .help-limits > li { padding: .45rem 0; }
-.help-112 strong { font-weight: 750; }
-.help-src { display: block; margin-top: .2rem; }
 
 /* ---------------------------------------------------------------- map */
 .map-wrap { margin-top: .75rem; }

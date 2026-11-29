@@ -1,12 +1,21 @@
-# Doko crowdsourcing: what to borrow from Waze
+# Doko rider reports and crowdsourcing research
 
-> **Scope update (Sat 28/11, afternoon):** the team decided that Doko's demo runs on **virtual, hypothetical sensors** ([doko-sensors.md](doko-sensors.md)). Crowdsourcing is no longer the main source. The built rider reports stay as an extra, next to the sensors, for problems no sensor catches. **Gamification is out of scope**: points, ranks, leaderboards, "your report helped N riders" and rewards are not built. The hearing-rider announcement relay below is replaced by announcement capture from the speaker system itself. The rest of this page is kept as research.
+## Rider reports in the demo
 
-How Waze gets its information from drivers, which transit apps already copied the model, and what a crowd version of **Doko** could look like (see [HANDOFF.md](../doko-sim/HANDOFF.md), [doko-research.md](doko-research.md), [deaf-transport-ideas.md](deaf-transport-ideas.md)). Researched Sat 28/11, 12:00–12:40.
+The demo gets arrivals, announcements and equipment status from [simulated provider sensors](doko-sensors.md). Riders can share a broken lift, a broken escalator or a station closure from the station board. Reports appear alongside provider updates with their own source and timestamp. Announcement text comes from the simulated speaker system.
 
-**How facts were checked:** official pages (Waze help and Waze for Cities, Transit, Moovit) and the research papers were read directly. Facts from forums, community wikis or third-party articles are marked as such. Nothing below was decided by the team.
+1. Open a station, scroll to **Lifts and escalators**, and choose a problem from the list. The form uses fixed choices and sends the station or equipment ID and a random device ID. It asks for no account, free text or GPS location.
+2. The first report awaits rider confirmation. A second device reporting or confirming the same problem marks it as confirmed by riders. Multiple submissions from the same device count once.
+3. Use **Still true** or **Fixed now** on an existing report. Two devices voting that the problem is resolved clear it. The original reporter can also withdraw it if nobody else confirms it.
+4. Active reports expire after one hour for a closure or three hours for an equipment fault, from the last confirmation. The server keeps them in memory and limits new reports to one per minute per device.
 
-## Bottom line
+To try the React demo, open the same station in two browser profiles. Report a fault in the first, then choose **Still true** in the second. The other station board polls for changes roughly every five seconds. Select **Fixed now** in both profiles to clear the report. The [earlier Python demo](../src/doko-live/README.md) also has a rider-report flow.
+
+## Background research
+
+The following notes from 28 November describe Waze and transit precedents and record ideas explored before the team chose a sensor-led demo.
+
+### Findings from the Waze research
 
 - **Waze runs on four crowds, not one:**
   1. Every driver's phone passively sends its speed. This needs no effort and produces the traffic data.
@@ -21,12 +30,11 @@ How Waze gets its information from drivers, which transit apps already copied th
 - **What doesn't carry over:**
   - Waze has about 180 million monthly users, and the people who report are the people who benefit.
   - Doko's core users, deaf and hard-of-hearing riders, are a small share of riders, so **the crowd will be thin**. That is the main risk.
-- **The Doko twist, not found anywhere:** in Waze, everyone sees the road. On a train, hearing riders hear the announcement and deaf riders don't. So the crowd should be **every rider**, and the most valuable report is **"what was just announced"**, relayed by a hearing rider to deaf riders on the same line.
+- **An early announcement concept:** any hearing rider could relay an announcement to deaf riders on the same line. The team later chose to model announcement text from the speaker system.
 - **What to avoid:**
   - "Police" style reports. In Doko that would mean ticket inspectors, and it would kill any partnership with ΟΑΣΑ.
   - Voice-only reporting. Waze's newest reporting is spoken, which shuts out deaf users.
   - Storing that a reporter is deaf. That is health data under GDPR.
-- **Smallest buildable version by Sunday:** see [For the hackathon](#for-the-hackathon). It's a "report a broken lift or escalator" button plus a "still broken?" check, shown next to ΣΤΑΣΥ's official status, with a two-phone demo.
 - **Originality correction for [deaf-transport-ideas.md](deaf-transport-ideas.md) idea #1:**
   - The Transit app's **AutoGO** already "guesses which nearby bus you're on" ([Transit blog, June 2025](https://blog.transitapp.com/autogo)). So "Doko knows which bus you're on" is not original.
   - Reporting a broken screen against a specific bus still wasn't found.
@@ -107,7 +115,7 @@ Moovit was called "Waze for public transportation" early on ([Jerusalem Post](ht
 - Municipalities already take reports by app: City On is used in 110 municipalities ([Protothema](https://en.protothema.gr/2025/07/30/the-greek-digital-smart-city-platform-city-on-operates-in-110-municipalities-in-greece-and-abroad/)), and Improve My City started in Thermi ([URENIO](https://icos.urenio.org/applications/improve-my-city/)).
 - So Greek public bodies know how to buy and run this kind of thing.
 
-## Waze mechanism → Doko feature
+## Ideas explored from Waze
 
 | Waze | Doko version | Notes |
 |---|---|---|
@@ -122,7 +130,7 @@ Moovit was called "Waze for public transportation" early on ([Jerusalem Post](ht
 | Area managers | **Station guardians:** trusted members of Deaf clubs or wheelchair groups whose reports count more for their stations | Recruit through the Hellenic Federation of the Deaf or Evenly (see [doko-research.md](doko-research.md#user-evidence)) |
 | Spoken reporting (Gemini) | **Not a default.** Use taps, photos and text templates; voice is optional | Many deaf users don't use voice input |
 
-### The Doko twist: hearing riders as the crowd
+### Earlier concept: hearing riders relay announcements
 
 - **The idea:** a hearing rider on the same train or bus taps **"Announcement"** and picks a template:
   - "terminates at …"
@@ -160,38 +168,6 @@ Moovit was called "Waze for public transportation" early on ([Jerusalem Post](ht
   - Keep "deaf mode" and similar settings on the phone. Reports carry no profile.
 - **Location:** send a station or stop ID and a time, never a GPS track. Transit's rule, "your exact position is never shared", is the right one to copy.
 - **No inspector reports** (see above).
-
-## For the hackathon
-
-The submission freeze is **Sun 29/11 13:30**.
-
-**Built on Sat 28/11 (not committed yet):** see the [demo guide](../src/doko-live/README.md), step 4.
-1. **Report buttons** on **Metro lifts**, per station: lift out, escalator out, station closed or trains not stopping. `server.py` stores reports in memory, in both live and demo mode.
-2. **A "Still broken?" prompt** on each report, with "Yes, still" and "No, works now".
-   - A report clears after 2 "works now" answers, or when its reporter is the only one still saying it's broken and answers "works now".
-   - Otherwise it expires 3 hours after the last "still broken" (1 hour for a closed station).
-3. **A merged status:** "ΣΤΑΣΥ: Όλα λειτουργούν" next to "Rider report, not confirmed · 2 min ago". A report shows as confirmed once 2 riders agree.
-4. **Alerts for watched stations:** a new rider report alerts with a flash, vibration and banner, and so does a report clearing. The "keeping an eye out" list counts rider reports.
-5. **Basic abuse limits:** one new report a minute per device, and the server only accepts writes from Doko's own page or the phone app.
-
-**Two-phone demo:**
-- Phone B watches Ευαγγελισμός. Phone A reports "Escalator out of service" there.
-- Phone B flashes and vibrates: "Rider report, not confirmed".
-- Phone A answers "No, works now", and phone B shows that riders say it's fixed.
-- On one laptop, two browser tabs work too: in the demo each tab counts as a separate rider.
-
-**Not built:**
-- the hearing-rider announcement relay;
-- the "I missed an announcement" button;
-- proof that the reporter is at the station;
-- station guardians;
-- storage on disk.
-
-**Pitch line (a draft):** "Waze for what Athens transport only says out loud." Name Waze only as the analogy, and lead with the twist: the riders who hear help those who don't.
-
-**Ask Βελισσαροπούλου at 13:15 today:**
-- Her own idea in the mentors' sheet is campus navigation with live obstacle reporting ([event-brief.md](event-brief.md)), so she's the right person to ask how to validate reports from a small crowd.
-- Would ΕΚΠΑ students try it as the first group of "station guardians"?
 
 ## Still to verify
 

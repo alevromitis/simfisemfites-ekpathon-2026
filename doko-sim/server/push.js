@@ -8,15 +8,27 @@
    current state instead of a backlog.
 
    Keys: set VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY (print a pair with `node server/push.js`) to keep
-   subscriptions valid across restarts. Without them the server makes new keys at each start, and riders'
-   apps subscribe again the next time they connect. Subscriptions are kept in memory only.
+   subscriptions valid across deployments. Otherwise they are generated and saved with the watches.
    VAPID_SUBJECT is the contact the push services see (a mailto: or https: URL). */
 const crypto = require('crypto');
+const fs = require('node:fs');
+const path = require('node:path');
 
 /* Only well-known push services, so the server can't be used to post to arbitrary URLs. */
 const PUSH_HOSTS = /(^|\.)(fcm\.googleapis\.com|android\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com|push\.apple\.com)$/;
 const MAX_SUBSCRIPTIONS = 1000, MAX_WATCHES = 10, MAX_PER_MINUTE = 30;
+const WATCH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const dataFile = process.env.PUSH_DATA_FILE || `${process.env.DATA_FILE || path.join(__dirname, 'data.json')}.push.json`;
 const SUBJECT = process.env.VAPID_SUBJECT || 'mailto:doko@example.com';
+
+function readState() {
+  try { return JSON.parse(fs.readFileSync(dataFile, 'utf8')) || {}; }
+  catch (err) {
+    if (err.code !== 'ENOENT') console.error('Could not read saved push state:', err.code || err.name);
+    return {};
+  }
+}
+const saved = require.main === module ? {} : readState();
 
 const b64u = buf => Buffer.from(buf).toString('base64url');
 const unb64u = s => Buffer.from(String(s || ''), 'base64url');
@@ -30,12 +42,20 @@ function makeKeys() {
 }
 
 function loadKeys() {
-  const pub = process.env.VAPID_PUBLIC_KEY, priv = process.env.VAPID_PRIVATE_KEY;
+  const configured = process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY;
+  const pub = configured ? process.env.VAPID_PUBLIC_KEY : saved.publicKey;
+  const priv = configured ? process.env.VAPID_PRIVATE_KEY : saved.privateKey;
   if (!pub || !priv) return makeKeys();
-  const raw = unb64u(pub);
-  if (raw.length !== 65 || raw[0] !== 4) throw new Error('VAPID_PUBLIC_KEY must be an uncompressed P-256 point in base64url');
-  const privateKey = crypto.createPrivateKey({ format: 'jwk', key: { kty: 'EC', crv: 'P-256', d: priv, x: b64u(raw.subarray(1, 33)), y: b64u(raw.subarray(33)) } });
-  return { publicKey: pub, privateKey, d: priv, stable: true };
+  try {
+    const raw = unb64u(pub);
+    if (raw.length !== 65 || raw[0] !== 4) throw new Error('VAPID_PUBLIC_KEY must be an uncompressed P-256 point in base64url');
+    const privateKey = crypto.createPrivateKey({ format: 'jwk', key: { kty: 'EC', crv: 'P-256', d: priv, x: b64u(raw.subarray(1, 33)), y: b64u(raw.subarray(33)) } });
+    return { publicKey: pub, privateKey, d: priv, stable: true, configured: !!configured };
+  } catch (err) {
+    if (configured) throw err;
+    console.error('Could not load saved VAPID keys');
+    return makeKeys();
+  }
 }
 
 const keys = loadKeys();
@@ -81,6 +101,7 @@ function sampleClock(clock) {
   if (!last || clock !== last.clock) samples.push({ wall, clock });
   while (samples.length > 2 && wall - samples[0].wall > 60000) samples.shift();
 }
+const resetClock = () => { samples.length = 0; };
 function rate() {
   const first = samples[0], last = samples[samples.length - 1];
   return first && last.wall - first.wall >= 3000 ? Math.min(100, Math.max(0.05, (last.clock - first.clock) / (last.wall - first.wall))) : 1;
@@ -97,16 +118,78 @@ function ttlFor(e, clock) {
    that the push service has not delivered yet. */
 const topicFor = e => b64u(crypto.createHash('sha256').update(e.equipment || (e.vehicle ? e.vehicle + '@' + e.station : e.station || String(e.id))).digest()).slice(0, 32);
 
-const subscriptions = new Map();   /* endpoint -> {endpoint, p256dh, auth, vibrate, watches, sent} */
+const subscriptions = new Map();
+if (saved.publicKey === keys.publicKey && Array.isArray(saved.subscriptions)) {
+  for (const item of saved.subscriptions) {
+    if (!item || !Number.isFinite(item.expires) || item.expires <= Date.now() || !Array.isArray(item.watches)) continue;
+    subscriptions.set(item.endpoint, { ...item, p256dh: unb64u(item.p256dh), auth: unb64u(item.auth),
+      watches: item.watches.map(w => ({ ...w, types: new Set(w.types) })), sent: [] });
+  }
+}
 
-async function deliver(s, e, clock) {
+function saveSubscriptions(next) {
+  const records = [...next.values()].map(({ sent, p256dh, auth, watches, ...item }) => ({ ...item, p256dh: b64u(p256dh),
+    auth: b64u(auth), watches: watches.map(w => ({ ...w, types: [...w.types] })) }));
+  const state = { publicKey: keys.publicKey, ...(!keys.configured && { privateKey: keys.d }), subscriptions: records };
+  const tmp = `${dataFile}.${crypto.randomUUID()}.tmp`;
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(state), { mode: 0o600, flag: 'wx' });
+    fs.renameSync(tmp, dataFile);
+    keys.stable = true;
+  } finally {
+    fs.rmSync(tmp, { force: true });
+  }
+}
+
+function updateSubscription(endpoint, subscription) {
+  const next = new Map(subscriptions);
+  if (subscription) next.set(endpoint, subscription);
+  else next.delete(endpoint);
+  try { saveSubscriptions(next); }
+  catch (err) {
+    console.error('Could not save push state:', err.code || err.name);
+    throw Object.assign(new Error('Could not save background watches'), { code: 503 });
+  }
+  if (subscription) subscriptions.set(endpoint, subscription);
+  else subscriptions.delete(endpoint);
+}
+
+const greekText = {
+  'vehicle.approaching': '{station}: το {vehicle} φτάνει σε {eta_s} δευτ.',
+  'vehicle.arrived': '{station}: το {vehicle} έφτασε',
+  'vehicle.door_fault': '{vehicle}: η πόρτα {door} έχει κολλήσει',
+  'vehicle.door_restored': '{vehicle}: η πόρτα {door} λειτουργεί ξανά',
+  'station.equipment_fault': '{station}: {equipment} εκτός λειτουργίας',
+  'station.equipment_restored': '{station}: {equipment} λειτουργεί ξανά',
+  'station.closed': '{station}: ο σταθμός έκλεισε',
+  'station.reopened': '{station}: ο σταθμός άνοιξε ξανά',
+  'vehicle.breakdown': '{vehicle}: βλάβη',
+  'vehicle.recovered': '{vehicle}: κινείται ξανά',
+};
+const greekEquipment = { elevator: 'Ανελκυστήρας', ramp_lift: 'Αναβατόριο', escalator: 'Κυλιόμενη σκάλα' };
+
+function localizedAlert(e, S, language) {
+  if (language !== 'el') return { msg: e.msg, destination_name: e.destination_name || null, lang: 'en' };
+  const equipment = S.eqInfo[e.equipment];
+  const localized = S.sens?.event_types[e.type]?.text_el || greekText[e.type];
+  const station = S.st[e.station]?.name_el || S.st[e.station]?.name || e.station;
+  const label = equipment?.label_el || (equipment && `${greekEquipment[equipment.type] || 'Εξοπλισμός'} (${e.equipment})`);
+  const values = { ...e, station, station_name: station, equipment: label, label };
+  return {
+    msg: localized ? localized.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? '') : e.msg,
+    destination_name: S.st[e.destination]?.name_el || e.destination_name || null,
+    lang: 'el',
+  };
+}
+
+async function deliver(s, e, clock, S, completed) {
   const now = Date.now();
   s.sent = s.sent.filter(t => now - t < 60000);
   if (s.sent.length >= MAX_PER_MINUTE) return;
   s.sent.push(now);
-  const payload = { id: e.id, ts: e.ts, type: e.type, severity: e.severity, msg: e.msg, station: e.station || null, vehicle: e.vehicle || null,
-    destination_name: e.destination_name || null, vibrate: s.vibrate && Array.isArray(e.vibrate) ? e.vibrate : [] };
   try {
+    const payload = { id: e.id, ts: e.ts, type: e.type, severity: e.severity, station: e.station || null, vehicle: e.vehicle || null,
+      ...localizedAlert(e, S, s.language), vibrate: s.vibrate && Array.isArray(e.vibrate) ? e.vibrate : [] };
     const res = await fetch(s.endpoint, {
       method: 'POST',
       headers: {
@@ -116,29 +199,37 @@ async function deliver(s, e, clock) {
       body: encrypt(Buffer.from(JSON.stringify(payload)), s.p256dh, s.auth),
       signal: AbortSignal.timeout(10000),
     });
-    if (res.status === 404 || res.status === 410) subscriptions.delete(s.endpoint);   /* the browser dropped this subscription */
-    else if (!res.ok) console.error('push', new URL(s.endpoint).host, res.status, (await res.text()).slice(0, 200));
+    if (!res.ok && res.status !== 404 && res.status !== 410) {
+      console.error('push', new URL(s.endpoint).host, res.status);
+    } else if (subscriptions.get(s.endpoint) === s) {
+      if (!res.ok) updateSubscription(s.endpoint, null);
+      else if (completed) {
+        const watches = s.watches.filter(w => w !== completed);
+        updateSubscription(s.endpoint, watches.length ? { ...s, watches } : null);
+      }
+    }
   } catch (err) { console.error('push', new URL(s.endpoint).host, err.message); }
 }
 
 /* Called for every ingested event, after the SSE broadcast. Never throws. */
-function dispatch(e, clock) {
+function dispatch(e, clock, S) {
   try {
     sampleClock(clock);
-    if (!e.push || !subscriptions.size) return;
-    for (const s of [...subscriptions.values()]) {
+    if (!e.push || (e.valid_until !== undefined && e.valid_until <= clock) || !subscriptions.size) return;
+    for (const s of subscriptions.values()) {
+      if (s.expires <= Date.now()) { subscriptions.delete(s.endpoint); continue; }
       const hit = s.watches.find(w => w.station === e.station && (!w.vehicle || w.vehicle === e.vehicle) && w.types.has(e.type));
       if (!hit) continue;
-      if (hit.vehicle && e.type === 'vehicle.arrived') {   /* an arrival completes that watch */
-        s.watches = s.watches.filter(w => w !== hit);
-        if (!s.watches.length) subscriptions.delete(s.endpoint);
-      }
-      deliver(s, e, clock);
+      void deliver(s, e, clock, S, hit.vehicle && e.type === 'vehicle.arrived' ? hit : null);
     }
   } catch (err) { console.error('push', err.message); }
 }
 
 function attach({ route, API, need, fail, S }) {
+  if (!keys.stable || saved.publicKey !== keys.publicKey) {
+    try { saveSubscriptions(subscriptions); }
+    catch (err) { console.error('Could not initialize push storage:', err.code || err.name); }
+  }
   route('GET', API + '/push', () => ({ enabled: true, public_key: keys.publicKey, stable_key: keys.stable }));
   /* Body: {subscription: PushSubscription.toJSON(), watches: [{station, vehicle?, types: [event type]}], vibrate?}.
      The watches replace the subscription's earlier ones. An empty list removes the subscription. */
@@ -159,15 +250,24 @@ function attach({ route, API, need, fail, S }) {
       if (!types.size) fail(400, 'each watch needs event types that push');
       return { station, vehicle, types };
     });
-    if (!watches.length) { subscriptions.delete(endpoint); return { ok: true, watches: 0 }; }
+    for (const s of subscriptions.values()) if (s.expires <= Date.now()) subscriptions.delete(s.endpoint);
+    if (!watches.length) {
+      if (subscriptions.has(endpoint)) updateSubscription(endpoint, null);
+      return { ok: true, watches: 0 };
+    }
     if (!subscriptions.has(endpoint) && subscriptions.size >= MAX_SUBSCRIPTIONS) fail(503, 'too many push subscriptions');
-    subscriptions.set(endpoint, { endpoint, p256dh, auth, vibrate: body.vibrate === true, watches, sent: (subscriptions.get(endpoint) || {}).sent || [] });
+    updateSubscription(endpoint, { endpoint, p256dh, auth, vibrate: body.vibrate === true, watches,
+      language: body.language === 'el' ? 'el' : 'en', expires: Date.now() + WATCH_TTL_MS, sent: subscriptions.get(endpoint)?.sent || [] });
     return { ok: true, watches: watches.length };
   });
-  route('POST', API + '/push/unsubscribe', ({ body }) => { subscriptions.delete(String(body.endpoint || '')); return { ok: true }; });
+  route('POST', API + '/push/unsubscribe', ({ body }) => {
+    const endpoint = String(body.endpoint || '');
+    if (subscriptions.has(endpoint)) updateSubscription(endpoint, null);
+    return { ok: true };
+  });
 }
 
-module.exports = { attach, dispatch, encrypt, authorization, publicKey: keys.publicKey };
+module.exports = { attach, dispatch, resetClock, encrypt, authorization, publicKey: keys.publicKey };
 
 if (require.main === module) {
   const k = makeKeys();
